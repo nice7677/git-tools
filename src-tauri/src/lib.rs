@@ -1,5 +1,6 @@
 pub mod cli;
 pub mod commands;
+pub mod commands_history;
 pub mod error;
 pub mod git;
 pub mod recent;
@@ -94,6 +95,8 @@ pub fn run() {
             commands::delete_tag,
             commands::push_tag,
             commands::blame,
+            commands_history::file_history,
+            commands_history::compare_branches,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
