@@ -29,7 +29,7 @@ fn log_parses_refs_and_korean_subject() {
     assert_eq!(c.body.trim(), "본문 줄1\n본문 줄2");
     assert_eq!(c.author_name, "Tester");
     assert_eq!(c.parents, vec![log[1].hash.clone()]);
-    assert_eq!(c.short_hash.len() >= 7, true);
+    assert!(c.short_hash.len() >= 7);
     assert!(c.refs.contains(&RefLabel { name: "main".into(), kind: RefKind::Head }));
     assert!(c.refs.contains(&RefLabel { name: "v1".into(), kind: RefKind::Tag }));
     assert!(log[1].refs.contains(&RefLabel { name: "feat/x".into(), kind: RefKind::LocalBranch }));

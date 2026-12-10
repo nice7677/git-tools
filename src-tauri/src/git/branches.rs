@@ -72,12 +72,13 @@ pub fn head_info(repo: &Path) -> GitResult<HeadInfo> {
         None
     };
     let (mut ahead, mut behind) = (0, 0);
-    if upstream.is_some() && has_commits {
-        if let Ok(s) = runner::run(repo, &["rev-list", "--left-right", "--count", "HEAD...@{u}"]) {
-            let mut it = s.split_whitespace();
-            ahead = it.next().and_then(|v| v.parse().ok()).unwrap_or(0);
-            behind = it.next().and_then(|v| v.parse().ok()).unwrap_or(0);
-        }
+    if upstream.is_some()
+        && has_commits
+        && let Ok(s) = runner::run(repo, &["rev-list", "--left-right", "--count", "HEAD...@{u}"])
+    {
+        let mut it = s.split_whitespace();
+        ahead = it.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+        behind = it.next().and_then(|v| v.parse().ok()).unwrap_or(0);
     }
     Ok(HeadInfo { branch, detached_hash, ahead, behind, upstream, has_commits })
 }
