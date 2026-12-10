@@ -39,7 +39,8 @@ pub fn file_history(repo: &Path, path: &str, limit: usize) -> GitResult<Vec<File
     }
     let remotes = remotes(repo)?;
     let max = format!("--max-count={limit}");
-    let mut args = vec!["log", "--follow", "-M", "--name-status", "-z", FORMAT];
+    // literal pathspecs: file names like `[draft] a*.txt` must not act as globs
+    let mut args = vec!["--literal-pathspecs", "log", "--follow", "-M", "--name-status", "-z", FORMAT];
     if limit > 0 {
         args.push(&max);
     }

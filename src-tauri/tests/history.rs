@@ -104,6 +104,19 @@ fn history_with_merge_commit_keeps_paths() {
 }
 
 #[test]
+fn history_treats_path_literally() {
+    let r = TestRepo::new();
+    r.write("[draft] a*.txt", TEXT);
+    r.write("d a1.txt", "other");
+    r.commit_all("add both");
+    r.write("d a1.txt", "other 2");
+    r.commit_all("touch other only");
+    let h = file_history(r.path(), "[draft] a*.txt", 100).unwrap();
+    assert_eq!(h.len(), 1);
+    assert_eq!(h[0].commit.subject, "add both");
+}
+
+#[test]
 fn history_of_untracked_path_is_empty() {
     let r = TestRepo::new();
     r.write("a.txt", "1");
