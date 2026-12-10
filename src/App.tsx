@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Workbench } from "./components/Workbench";
 import { ToolStripe } from "./components/ToolStripe";
 import { ContextMenu } from "./components/ContextMenu";
@@ -27,7 +28,16 @@ function useBackendEvents() {
         const s = useStore.getState();
         if (e.payload.repo === s.repo) s.log(e.payload.line, e.payload.isError);
       }),
-      listen<{ repo: string; op: string; running: boolean }>("git-op", (e) => useStore.getState().setOp(e.payload.op, e.payload.running)),
+      listen<{ repo: string; op: string; running: boolean }>("git-op", (e) => {
+        const s = useStore.getState();
+        if (e.payload.repo === s.repo) s.setOp(e.payload.op, e.payload.running);
+      }),
+      listen<{ label: string; repo: string }>("open-repo", (e) => {
+        if (e.payload.label === getCurrentWindow().label) openProject(e.payload.repo);
+      }),
+      listen<{ label: string; message: string }>("cli-error", (e) => {
+        if (e.payload.label === getCurrentWindow().label) useStore.getState().notify("error", "Cannot open project", e.payload.message);
+      }),
     ];
     return () => { subs.forEach((p) => p.then((un) => un())); };
   }, []);
@@ -36,7 +46,12 @@ function useBackendEvents() {
 export default function App() {
   useBackendEvents();
   useShortcuts();
-  useEffect(() => { api.initialRepo().then((p) => { if (p) openProject(p); }).catch(() => {}); }, []);
+  useEffect(() => {
+    // windows opened for a repository carry it in the URL; the first window gets it from the command line
+    const fromUrl = new URLSearchParams(window.location.search).get("repo");
+    if (fromUrl) openProject(fromUrl);
+    else api.initialRepo().then((p) => { if (p) openProject(p); }).catch(() => {});
+  }, []);
   const repo = useStore((s) => s.repo);
   const leftTool = useStore((s) => s.leftTool);
   const bottomTool = useStore((s) => s.bottomTool);

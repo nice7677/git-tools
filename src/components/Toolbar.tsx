@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api/git";
 import type { RecentProject } from "../api/types";
 import { fetchAll, updateProject } from "../features/branches/actions";
-import { openProject } from "../features/welcome/WelcomeScreen";
+import { installCli, openProject } from "../features/welcome/WelcomeScreen";
 import { isMac, modKey, useStore } from "../store";
 import { Icon } from "./Icon";
 
@@ -25,6 +25,8 @@ export function Toolbar() {
     showMenu(r.left, r.bottom + 4, [
       { label: "Open…", onClick: () => openProject() },
       { label: "Recent Projects", submenu: recent.filter((p) => p.path !== repo).slice(0, 15).map((p) => ({ label: `${p.name}  —  ${p.path}`, onClick: () => openProject(p.path) })) },
+      { separator: true },
+      { label: "Install Command-line Launcher…", onClick: () => installCli() },
       { separator: true },
       { label: "Close Project", onClick: () => setRepo(null) },
     ]);

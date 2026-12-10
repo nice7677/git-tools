@@ -5,6 +5,17 @@ import type { RecentProject } from "../../api/types";
 import { Icon } from "../../components/Icon";
 import { useStore } from "../../store";
 
+export async function installCli() {
+  const { notify } = useStore.getState();
+  try {
+    const r = await api.installCli();
+    const hint = r.inPath ? "" : `\n\n${r.dir} is not on your PATH yet. Add it to your shell profile:\n  export PATH="${r.dir}:$PATH"`;
+    notify("success", "Command-line launcher installed", `Run "git-tools ." in any repository.\nInstalled to ${r.path}${hint}`);
+  } catch (e) {
+    notify("error", "Cannot install command-line launcher", errText(e));
+  }
+}
+
 export async function openProject(path?: string) {
   const { notify, setRepo } = useStore.getState();
   let target = path;
@@ -15,6 +26,8 @@ export async function openProject(path?: string) {
   }
   try {
     const top = await api.openRepo(target);
+    // one window per repository: if another window already shows it, bring that one forward
+    if (await api.focusRepoWindow(top).catch(() => false)) return;
     setRepo(top);
   } catch (e) {
     notify("error", "Cannot open project", errText(e));
@@ -45,6 +58,10 @@ export function WelcomeScreen() {
           </div>
         </div>
         <div className="row selected focused" style={{ borderRadius: 5 }}>Projects</div>
+        <div style={{ flex: 1 }} />
+        <button className="btn" onClick={() => installCli()} title="Install the git-tools command so you can run 'git-tools .' from a terminal">
+          Install Command-line Launcher…
+        </button>
       </div>
       <div style={{ flex: 1, display: "flex", flexDirection: "column", padding: "20px 24px", minWidth: 0 }}>
         <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>

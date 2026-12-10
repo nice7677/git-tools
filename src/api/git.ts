@@ -9,6 +9,9 @@ export const api = {
   recentList: () => invoke<RecentProject[]>("recent_list"),
   recentRemove: (path: string) => invoke<RecentProject[]>("recent_remove", { path }),
   watchRepo: (repo: string) => invoke<void>("watch_repo", { repo }),
+  unwatchRepo: () => invoke<void>("unwatch_repo"),
+  focusRepoWindow: (repo: string) => invoke<boolean>("focus_repo_window", { repo }),
+  installCli: () => invoke<{ path: string; inPath: boolean; dir: string }>("install_cli"),
 
   status: (repo: string) => invoke<FileChange[]>("status", { repo }),
   commit: (repo: string, message: string, paths: string[], amend: boolean) => invoke<string>("commit", { repo, message, paths, amend }),

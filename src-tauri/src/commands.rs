@@ -5,7 +5,9 @@ use crate::state::{AppState, LogCache};
 use crate::watcher;
 use serde::Serialize;
 use std::path::PathBuf;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use crate::window_router::{self, Choice};
+use crate::cli;
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -76,12 +78,13 @@ pub async fn open_repo(state: State<'_, AppState>, path: String) -> GitResult<St
     Ok(top)
 }
 
-/// First command-line argument that is an existing directory (e.g. `git-tools .`).
+/// Repository passed on the command line of the first launch (e.g. `git-tools .`).
 #[tauri::command]
 pub fn initial_repo() -> Option<String> {
-    std::env::args().skip(1).find(|a| !a.starts_with('-') && std::path::Path::new(a).is_dir()).map(|a| {
-        std::fs::canonicalize(&a).map(|p| p.to_string_lossy().into_owned()).unwrap_or(a)
-    })
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let cwd = std::env::current_dir().ok()?;
+    let p = cli::repo_arg(&args, &cwd)?;
+    p.is_dir().then(|| std::fs::canonicalize(&p).map(|c| c.to_string_lossy().into_owned()).unwrap_or_else(|_| p.to_string_lossy().into_owned()))
 }
 
 #[tauri::command]
@@ -97,14 +100,121 @@ pub fn recent_remove(state: State<'_, AppState>, path: String) -> Vec<RecentProj
     list
 }
 
+fn repo_name(repo: &str) -> String {
+    repo.replace('\\', "/").trim_end_matches('/').rsplit('/').next().unwrap_or(repo).to_string()
+}
+
+/// The window shows `repo` now: watch it and remember the mapping (one window per repository).
 #[tauri::command]
-pub fn watch_repo(app: AppHandle, state: State<'_, AppState>, repo: String) -> GitResult<()> {
-    let mut w = state.watchers.lock().unwrap();
-    w.clear();
+pub fn watch_repo(app: AppHandle, window: WebviewWindow, state: State<'_, AppState>, repo: String) -> GitResult<()> {
+    let label = window.label().to_string();
+    state.window_repos.lock().unwrap().insert(label.clone(), repo.clone());
     let (a, r) = (app.clone(), repo.clone());
     let watcher = watcher::watch(PathBuf::from(&repo), move |refs| changed(&a, &r, refs)).map_err(|e| GitError::Other(e.to_string()))?;
-    w.insert(repo, watcher);
+    state.watchers.lock().unwrap().insert(label, watcher);
+    let _ = window.set_title(&format!("{} – git-tools", repo_name(&repo)));
     Ok(())
+}
+
+/// The window went back to the welcome screen.
+#[tauri::command]
+pub fn unwatch_repo(window: WebviewWindow, state: State<'_, AppState>) {
+    let label = window.label().to_string();
+    state.window_repos.lock().unwrap().remove(&label);
+    state.watchers.lock().unwrap().remove(&label);
+    let _ = window.set_title("git-tools");
+}
+
+/// If another window already shows `repo`, bring it to front and return true.
+#[tauri::command]
+pub fn focus_repo_window(app: AppHandle, window: WebviewWindow, state: State<'_, AppState>, repo: String) -> bool {
+    let other = state.window_repos.lock().unwrap().iter().find(|(l, r)| *r == &repo && *l != window.label()).map(|(l, _)| l.clone());
+    match other.and_then(|l| app.get_webview_window(&l)) {
+        Some(w) => {
+            focus(&w);
+            true
+        }
+        None => false,
+    }
+}
+
+#[tauri::command]
+pub async fn install_cli() -> Result<cli::InstallResult, String> {
+    tauri::async_runtime::spawn_blocking(cli::install_launcher).await.map_err(|e| e.to_string())?
+}
+
+pub fn forget_window(app: &AppHandle, label: &str) {
+    let state = app.state::<AppState>();
+    state.window_repos.lock().unwrap().remove(label);
+    state.watchers.lock().unwrap().remove(label);
+}
+
+fn focus(w: &WebviewWindow) {
+    let _ = w.unminimize();
+    let _ = w.show();
+    let _ = w.set_focus();
+}
+
+fn url_encode(s: &str) -> String {
+    s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
+#[derive(Clone, Serialize)]
+struct OpenRepoEvent { label: String, repo: String }
+
+#[derive(Clone, Serialize)]
+struct CliErrorEvent { label: String, message: String }
+
+/// Show `path`'s repository: focus its window, reuse an empty window, or open a new one.
+pub fn route_repo(app: &AppHandle, path: PathBuf) {
+    let state = app.state::<AppState>();
+    let any_window = || app.webview_windows().into_values().next();
+    let top = match git::open_repo(&path) {
+        Ok(t) => t,
+        Err(e) => {
+            if let Some(w) = app.get_webview_window("main").or_else(any_window) {
+                focus(&w);
+                let _ = app.emit("cli-error", CliErrorEvent { label: w.label().into(), message: e.to_string() });
+            }
+            return;
+        }
+    };
+    let mut list = recent::load(&state.recent_file);
+    recent::add(&mut list, &top, now());
+    let _ = recent::save(&state.recent_file, &list);
+
+    let labels: Vec<String> = app.webview_windows().into_keys().collect();
+    let choice = window_router::choose_window(&state.window_repos.lock().unwrap(), &labels, &top);
+    match choice {
+        Choice::Focus(l) => {
+            if let Some(w) = app.get_webview_window(&l) {
+                focus(&w);
+            }
+        }
+        Choice::Reuse(l) => {
+            state.window_repos.lock().unwrap().insert(l.clone(), top.clone());
+            if let Some(w) = app.get_webview_window(&l) {
+                focus(&w);
+            }
+            let _ = app.emit("open-repo", OpenRepoEvent { label: l, repo: top });
+        }
+        Choice::Create => {
+            let label = window_router::label_for(&top);
+            state.window_repos.lock().unwrap().insert(label.clone(), top.clone());
+            let url = WebviewUrl::App(format!("index.html?repo={}", url_encode(&top)).into());
+            match WebviewWindowBuilder::new(app, &label, url)
+                .title(format!("{} – git-tools", repo_name(&top)))
+                .inner_size(1280.0, 800.0)
+                .min_inner_size(900.0, 600.0)
+                .build()
+            {
+                Ok(w) => focus(&w),
+                Err(_) => {
+                    state.window_repos.lock().unwrap().remove(&label);
+                }
+            }
+        }
+    }
 }
 
 // ---------- local changes ----------

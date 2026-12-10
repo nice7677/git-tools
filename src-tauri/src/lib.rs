@@ -1,16 +1,37 @@
+pub mod cli;
 pub mod commands;
 pub mod error;
 pub mod git;
 pub mod recent;
 pub mod state;
 pub mod watcher;
+pub mod window_router;
 
 use tauri::Manager;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // must be the first plugin: a second `git-tools <path>` launch hands its arguments to us and exits
+        .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+            let args: Vec<String> = argv.into_iter().skip(1).collect();
+            match cli::repo_arg(&args, std::path::Path::new(&cwd)) {
+                Some(path) => commands::route_repo(app, path),
+                None => {
+                    if let Some(w) = app.webview_windows().into_values().next() {
+                        let _ = w.unminimize();
+                        let _ = w.show();
+                        let _ = w.set_focus();
+                    }
+                }
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Destroyed = event {
+                commands::forget_window(window.app_handle(), window.label());
+            }
+        })
         .setup(|app| {
             let file = commands::recent_file(app.handle());
             app.manage(state::AppState::new(file));
@@ -22,6 +43,9 @@ pub fn run() {
             commands::recent_list,
             commands::recent_remove,
             commands::watch_repo,
+            commands::unwatch_repo,
+            commands::focus_repo_window,
+            commands::install_cli,
             commands::status,
             commands::commit,
             commands::last_commit_message,

@@ -93,6 +93,8 @@ export const useStore = create<AppState>((set, get) => ({
     if (repo) {
       api.watchRepo(repo).catch(() => {});
       get().refresh();
+    } else {
+      api.unwatchRepo().catch(() => {});
     }
   },
   async refresh() {

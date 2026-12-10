@@ -33,11 +33,25 @@ npm run tauri build                  # 현재 OS용 설치 파일 생성
 빌드 결과물은 `src-tauri/target/release/bundle/` 아래에 생깁니다.
 GitHub에 올리면 `.github/workflows/build.yml`이 macOS, Windows, Linux용 설치 파일을 모두 만듭니다.
 
-명령줄에서 저장소 경로를 넘기면 그 저장소를 바로 엽니다.
+## 터미널에서 열기 (`git-tools` 명령)
+
+Claude Code나 Codex로 작업하다가 바로 변경사항을 확인할 때 씁니다.
+
+1. 앱에서 **Install Command-line Launcher…**를 누릅니다(Welcome 화면 왼쪽 아래, 또는 상단 프로젝트 메뉴).
+   - macOS/Linux: `/usr/local/bin/git-tools`(쓰기 가능할 때) 또는 `~/.local/bin/git-tools`에 설치됩니다.
+   - Windows: `%LOCALAPPDATA%\git-tools\bin\git-tools.cmd`에 설치되고, 사용자 PATH에 자동으로 추가됩니다.
+2. 터미널에서 실행합니다.
 
 ```bash
-git-tools ~/projects/my-repo
+git-tools          # 현재 폴더가 속한 저장소 열기
+git-tools .        # 같음
+git-tools ~/work/api
 ```
+
+- 앱을 띄운 뒤 바로 돌아오므로 터미널이나 AI 에이전트 세션이 멈추지 않습니다.
+- 앱은 항상 하나만 실행되고, **저장소마다 창이 하나**씩 생깁니다. 이미 열린 저장소를 다시 부르면 그 창을 앞으로 가져옵니다.
+- 하위 폴더에서 실행해도 저장소 최상위를 엽니다. 저장소가 아니면 에러 메시지를 내고 exit 1로 끝납니다.
+- 앱 위치를 옮기면 런처를 다시 설치하세요.
 
 ## 단축키 (IntelliJ 기본값)
 
