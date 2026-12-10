@@ -1,4 +1,4 @@
-use git_diff_tools_lib::recent::*;
+use git_tools_lib::recent::*;
 
 #[test]
 fn recent_dedupes_and_caps_at_20() {

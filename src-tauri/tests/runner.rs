@@ -1,7 +1,7 @@
 mod common;
 use common::TestRepo;
-use git_diff_tools_lib::error::GitError;
-use git_diff_tools_lib::git::runner;
+use git_tools_lib::error::GitError;
+use git_tools_lib::git::runner;
 
 #[test]
 fn run_returns_stdout() {

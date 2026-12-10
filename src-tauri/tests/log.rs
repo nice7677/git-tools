@@ -1,8 +1,8 @@
 mod common;
 use common::TestRepo;
-use git_diff_tools_lib::git::graph::compute_graph;
-use git_diff_tools_lib::git::log::*;
-use git_diff_tools_lib::git::types::*;
+use git_tools_lib::git::graph::compute_graph;
+use git_tools_lib::git::log::*;
+use git_tools_lib::git::types::*;
 use std::io::Write;
 use std::process::{Command, Stdio};
 

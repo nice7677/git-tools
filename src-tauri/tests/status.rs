@@ -1,7 +1,7 @@
 mod common;
 use common::TestRepo;
-use git_diff_tools_lib::git::status::status;
-use git_diff_tools_lib::git::types::{ChangeKind, FileChange};
+use git_tools_lib::git::status::status;
+use git_tools_lib::git::types::{ChangeKind, FileChange};
 
 fn find<'a>(v: &'a [FileChange], p: &str) -> &'a FileChange {
     v.iter().find(|c| c.path == p).unwrap_or_else(|| panic!("{p} not in {v:?}"))

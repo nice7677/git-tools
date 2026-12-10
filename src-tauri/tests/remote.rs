@@ -1,7 +1,7 @@
 mod common;
 use common::{git_in, TestRepo};
-use git_diff_tools_lib::git::branches::head_info;
-use git_diff_tools_lib::git::remote::*;
+use git_tools_lib::git::branches::head_info;
+use git_tools_lib::git::remote::*;
 use tempfile::TempDir;
 
 fn setup() -> (TestRepo, TestRepo) {

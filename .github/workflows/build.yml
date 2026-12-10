@@ -67,7 +67,7 @@ jobs:
           args: ${{ matrix.args }}
       - uses: actions/upload-artifact@v4
         with:
-          name: git-diff-tools-${{ matrix.platform }}
+          name: git-tools-${{ matrix.platform }}
           path: |
             src-tauri/target/**/release/bundle/**/*.dmg
             src-tauri/target/**/release/bundle/**/*.msi

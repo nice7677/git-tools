@@ -1,7 +1,7 @@
 mod common;
 use common::TestRepo;
-use git_diff_tools_lib::git::content::file_content;
-use git_diff_tools_lib::git::types::FileContent;
+use git_tools_lib::git::content::file_content;
+use git_tools_lib::git::types::FileContent;
 
 #[test]
 fn content_head_vs_worktree() {

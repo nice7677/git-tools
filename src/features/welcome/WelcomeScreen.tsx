@@ -40,7 +40,7 @@ export function WelcomeScreen() {
             <Icon name="branch" size={20} color="#fff" />
           </div>
           <div>
-            <div style={{ fontWeight: 600 }}>git-diff-tools</div>
+            <div style={{ fontWeight: 600 }}>git-tools</div>
             <div className="muted" style={{ fontSize: 12 }}>0.1.0</div>
           </div>
         </div>
@@ -57,7 +57,7 @@ export function WelcomeScreen() {
         <div style={{ flex: 1, overflow: "auto" }}>
           {list.length === 0 && (
             <div className="muted" style={{ textAlign: "center", marginTop: 80, lineHeight: 1.8 }}>
-              {recent.length ? "No matching projects" : <>Welcome to git-diff-tools<br />Open a Git repository to get started.</>}
+              {recent.length ? "No matching projects" : <>Welcome to git-tools<br />Open a Git repository to get started.</>}
             </div>
           )}
           {list.map((p) => (

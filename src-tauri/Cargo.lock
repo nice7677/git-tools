@@ -1061,7 +1061,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "git-diff-tools"
+name = "git-tools"
 version = "0.1.0"
 dependencies = [
  "dirs",

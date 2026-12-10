@@ -1,8 +1,8 @@
 mod common;
 use common::TestRepo;
-use git_diff_tools_lib::git::commit::*;
-use git_diff_tools_lib::git::status::status;
-use git_diff_tools_lib::git::types::{ChangeKind, FileChange};
+use git_tools_lib::git::commit::*;
+use git_tools_lib::git::status::status;
+use git_tools_lib::git::types::{ChangeKind, FileChange};
 
 fn files_in_head(r: &TestRepo) -> Vec<String> {
     r.git(&["-c", "core.quotepath=false", "show", "--name-only", "--format=", "HEAD"]).lines().map(String::from).collect()

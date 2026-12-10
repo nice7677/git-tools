@@ -1,4 +1,4 @@
-# git-diff-tools
+# git-tools
 
 IntelliJ IDEA의 Git 기능과 화면을 그대로 옮긴 데스크톱 Git 클라이언트입니다. macOS, Windows, Linux에서 동작합니다.
 
@@ -36,7 +36,7 @@ GitHub에 올리면 `.github/workflows/build.yml`이 macOS, Windows, Linux용 �
 명령줄에서 저장소 경로를 넘기면 그 저장소를 바로 엽니다.
 
 ```bash
-git-diff-tools ~/projects/my-repo
+git-tools ~/projects/my-repo
 ```
 
 ## 단축키 (IntelliJ 기본값)

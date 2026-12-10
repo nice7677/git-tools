@@ -134,7 +134,7 @@ IntelliJ의 Git 관리 경험(Commit 창, Git Log, Branches 팝업, Diff 뷰어)
   (체크된 Unversioned 파일은 `git add` 후, 나머지는 `git commit --only -- <paths>` 형태로 처리,
   다른 파일의 기존 스테이징 상태는 건드리지 않음).
 - git 실행 파일 탐색: PATH의 `git` → OS 기본 위치(Windows `C:\Program Files\Git\cmd\git.exe`) 순, 설정에서 경로 지정 가능.
-- 앱 이름: 작업 폴더명 `git-diff-tools` 사용(나중에 변경 가능).
+- 앱 이름: `git-tools` (2026-12-10 git-diff-tools에서 변경).
 - Pull 기본 방식은 merge(IntelliJ 기본값), rebase 옵션은 2단계.
 - 최근 프로젝트 최대 20개.
 - 상태 관리 라이브러리, 컴포넌트 구조, 가상 스크롤 구현 방식은 빌더 재량.

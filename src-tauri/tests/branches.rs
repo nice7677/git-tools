@@ -1,8 +1,8 @@
 mod common;
 use common::TestRepo;
-use git_diff_tools_lib::git::branches::*;
-use git_diff_tools_lib::git::status::status;
-use git_diff_tools_lib::git::types::ChangeKind;
+use git_tools_lib::git::branches::*;
+use git_tools_lib::git::status::status;
+use git_tools_lib::git::types::ChangeKind;
 
 fn with_remote() -> (TestRepo, TestRepo) {
     let remote = TestRepo::bare();

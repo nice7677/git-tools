@@ -76,7 +76,7 @@ pub async fn open_repo(state: State<'_, AppState>, path: String) -> GitResult<St
     Ok(top)
 }
 
-/// First command-line argument that is an existing directory (e.g. `git-diff-tools .`).
+/// First command-line argument that is an existing directory (e.g. `git-tools .`).
 #[tauri::command]
 pub fn initial_repo() -> Option<String> {
     std::env::args().skip(1).find(|a| !a.starts_with('-') && std::path::Path::new(a).is_dir()).map(|a| {

@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    git_diff_tools_lib::run()
+    git_tools_lib::run()
 }

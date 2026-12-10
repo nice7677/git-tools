@@ -1,7 +1,7 @@
 mod common;
 use common::TestRepo;
-use git_diff_tools_lib::git::open_repo;
-use git_diff_tools_lib::watcher::is_relevant;
+use git_tools_lib::git::open_repo;
+use git_tools_lib::watcher::is_relevant;
 use std::path::Path;
 
 #[test]
@@ -35,7 +35,7 @@ fn watcher_ignores_noise() {
 
 #[test]
 fn watcher_detects_ref_changes() {
-    use git_diff_tools_lib::watcher::touches_refs;
+    use git_tools_lib::watcher::touches_refs;
     let root = Path::new("/r");
     assert!(touches_refs(root, Path::new("/r/.git/HEAD")));
     assert!(touches_refs(root, Path::new("/r/.git/refs/heads/main")));
