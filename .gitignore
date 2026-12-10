@@ -5,3 +5,4 @@ src-tauri/gen/
 .superpowers/
 .DS_Store
 .claude/worktrees/
+*.tsbuildinfo
