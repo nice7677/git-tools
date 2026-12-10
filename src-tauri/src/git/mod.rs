@@ -1,3 +1,4 @@
+pub mod blame;
 pub mod branches;
 pub mod commit;
 pub mod conflicts;
@@ -7,7 +8,9 @@ pub mod log;
 pub mod ops;
 pub mod remote;
 pub mod runner;
+pub mod stash;
 pub mod status;
+pub mod tags;
 pub mod types;
 
 use crate::error::{GitError, GitResult};

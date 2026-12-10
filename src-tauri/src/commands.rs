@@ -384,9 +384,9 @@ pub async fn pull(app: AppHandle, repo: String, rebase: bool) -> GitResult<()> {
 }
 
 #[tauri::command]
-pub async fn push(app: AppHandle, repo: String, branch: String, remote_name: String, set_upstream: bool, force: bool) -> GitResult<()> {
-    let label = format!("git push{}{} {remote_name} {branch}", if set_upstream { " -u" } else { "" }, if force { " --force-with-lease" } else { "" });
-    remote_op(app, repo, "push", label, move |p, cb| remote::push(&p, &branch, &remote_name, set_upstream, force, cb)).await
+pub async fn push(app: AppHandle, repo: String, branch: String, remote_name: String, set_upstream: bool, force: bool, tags: bool) -> GitResult<()> {
+    let label = format!("git push{}{}{} {remote_name} {branch}", if set_upstream { " -u" } else { "" }, if force { " --force-with-lease" } else { "" }, if tags { " --tags" } else { "" });
+    remote_op(app, repo, "push", label, move |p, cb| remote::push(&p, &branch, &remote_name, set_upstream, force, tags, cb)).await
 }
 
 #[tauri::command]

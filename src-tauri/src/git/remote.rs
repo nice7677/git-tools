@@ -23,7 +23,7 @@ pub fn pull(repo: &Path, rebase: bool, on_line: impl FnMut(&str, bool)) -> GitRe
     }
 }
 
-pub fn push(repo: &Path, branch: &str, remote: &str, set_upstream: bool, force: bool, on_line: impl FnMut(&str, bool)) -> GitResult<()> {
+pub fn push(repo: &Path, branch: &str, remote: &str, set_upstream: bool, force: bool, tags: bool, on_line: impl FnMut(&str, bool)) -> GitResult<()> {
     let refspec = format!("refs/heads/{branch}:refs/heads/{branch}");
     let mut args = vec!["push", "--progress"];
     if set_upstream {
@@ -31,6 +31,9 @@ pub fn push(repo: &Path, branch: &str, remote: &str, set_upstream: bool, force: 
     }
     if force {
         args.push("--force-with-lease");
+    }
+    if tags {
+        args.push("--tags");
     }
     args.push(remote);
     args.push(&refspec);
