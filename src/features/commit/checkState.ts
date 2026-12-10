@@ -9,3 +9,11 @@ export function nextChecked(prev: Set<string>, known: Set<string>, changes: File
   }
   return next;
 }
+
+/** Checkbox state of a tree node; files in `partial` (only some changes selected) count as mixed. */
+export function treeCheckState(files: FileChange[], checked: Set<string>, partial?: Set<string>): "on" | "off" | "mixed" {
+  const c = files.filter((f) => checked.has(f.path)).length;
+  if (c === 0) return "off";
+  if (c < files.length || (partial && files.some((f) => partial.has(f.path)))) return "mixed";
+  return "on";
+}
