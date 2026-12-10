@@ -24,6 +24,14 @@ export function DiffView({ req }: { req: DiffRequest }) {
   const [count, setCount] = useState(0);
   const [cur, setCur] = useState(0);
   const ed = useRef<editor.IStandaloneDiffEditor | null>(null);
+  useEffect(() => () => {
+    const e = ed.current;
+    const m = e?.getModel();
+    try { e?.setModel(null); } catch { /* widget already disposed */ }
+    m?.original.dispose();
+    m?.modified.dispose();
+    ed.current = null;
+  }, []);
 
   // working-tree diffs follow the file on disk; commit diffs never change
   const reloadKey = req.rightRev === null ? version : 0;
@@ -73,6 +81,10 @@ export function DiffView({ req }: { req: DiffRequest }) {
       body = (
         <DiffEditor
           theme="intellij-dark"
+          // the library disposes its models before resetting the widget on unmount, which throws
+          // "TextModel got disposed before DiffEditorWidget model got reset"; we dispose them ourselves
+          keepCurrentOriginalModel
+          keepCurrentModifiedModel
           original={text(data.left)}
           modified={text(data.right)}
           language={languageForPath(req.path)}

@@ -16,6 +16,10 @@ IntelliJ IDEA의 Git 기능과 화면을 그대로 옮긴 데스크톱 Git 클�
 - **Stash**: Commit 창의 Stash 탭(Pop / Apply / Drop / Clear, 변경 파일 diff), Stash Changes… (untracked 포함 옵션)
 - **태그**: Log 우클릭 New Tag…(메시지를 쓰면 annotated), Branches 팝업 Tags 그룹(Checkout / Merge / Push / Delete), Push 대화상자 "Push tags"
 - **Annotate**: 파일 우클릭 또는 Diff 화면의 Annotate 버튼, 줄을 클릭하면 Log에서 해당 커밋 선택
+- **줄 단위 부분 커밋**: 작업 중인 파일의 diff에서 변경 블록 체크박스 또는 줄마다 선택 → 선택한 부분만 커밋 (나머지는 그대로 남음)
+- **파일 히스토리**: 파일 우클릭 "Show History" — 이름 변경을 따라가며 커밋 목록과 그 시점 diff
+- **브랜치 비교**: Branches 팝업 "Compare with '<현재 브랜치>'" — 양방향 커밋 목록과 파일 diff
+- **Interactive rebase**: Log 우클릭 "Interactively Rebase from Here…" — pick / reword / edit / squash / fixup / drop, 순서 변경
 
 ## 기술 구성
 
@@ -77,4 +81,3 @@ git-tools ~/work/api
 
 ## 다음 단계 계획
 
-- 3단계: 줄 단위 부분 커밋, 파일 히스토리, 브랜치 비교, interactive rebase
