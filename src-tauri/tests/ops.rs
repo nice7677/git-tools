@@ -156,3 +156,28 @@ fn pull_conflict_is_not_an_error() {
     assert_eq!(operation_state(r.path()).unwrap().unwrap().kind, OpKind::Merge);
     assert!(status(r.path()).unwrap().iter().any(|c| c.kind == ChangeKind::Conflicted));
 }
+
+#[test]
+fn history_ops_refuse_while_another_operation_is_in_progress() {
+    let r = diverged(true);
+    let _ = std::process::Command::new("git").args(["merge", "feat"]).current_dir(r.path()).output();
+    assert_eq!(operation_state(r.path()).unwrap().unwrap().kind, OpKind::Merge);
+    let feat = r.git(&["rev-parse", "feat"]).trim().to_string();
+    let e = rebase(r.path(), "feat").unwrap_err().to_string();
+    assert!(e.contains("merge is in progress"), "{e}");
+    assert!(cherry_pick(r.path(), &feat).is_err());
+    assert!(revert(r.path(), &feat).is_err());
+    assert!(git_tools_lib::git::branches::merge_into_current(r.path(), "feat").is_err());
+}
+
+#[test]
+fn pull_refuses_while_another_operation_is_in_progress() {
+    let remote = TestRepo::bare();
+    let r = diverged(true);
+    r.git(&["remote", "add", "origin", remote.path().to_str().unwrap()]);
+    r.git(&["push", "-q", "origin", "main"]);
+    let _ = r.git(&["fetch", "-q"]);
+    r.git(&["branch", "-q", "--set-upstream-to=origin/main"]);
+    let _ = std::process::Command::new("git").args(["merge", "feat"]).current_dir(r.path()).output();
+    assert!(pull(r.path(), false, |_, _| {}).is_err());
+}

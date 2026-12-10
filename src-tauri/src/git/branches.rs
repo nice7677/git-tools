@@ -126,6 +126,7 @@ pub fn rename_branch(repo: &Path, old: &str, new: &str) -> GitResult<()> {
 /// Merge `name` into the current branch. A conflicted merge is not an error: the output is
 /// returned and the conflicts show up in `status`.
 pub fn merge_into_current(repo: &Path, name: &str) -> GitResult<String> {
+    super::ops::ensure_no_operation(repo)?;
     let out = runner::command(repo).args(["merge", "--no-edit", name]).output()?;
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     if out.status.success() {

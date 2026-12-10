@@ -13,6 +13,7 @@ pub fn fetch(repo: &Path, on_line: impl FnMut(&str, bool)) -> GitResult<()> {
 /// Update Project: pull the current branch's upstream by merge or rebase.
 /// Stopping on conflicts is not an error — the operation state shows them.
 pub fn pull(repo: &Path, rebase: bool, on_line: impl FnMut(&str, bool)) -> GitResult<()> {
+    super::ops::ensure_no_operation(repo)?;
     let mode = if rebase { "--rebase" } else { "--no-rebase" };
     match runner::run_streaming(repo, &["pull", mode, "--no-edit", "--progress"], on_line) {
         Err(e) if super::ops::operation_state(repo)?.is_some() => {

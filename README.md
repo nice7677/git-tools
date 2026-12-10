@@ -9,6 +9,13 @@ IntelliJ IDEA의 Git 기능과 화면을 그대로 옮긴 데스크톱 Git 클�
 - **Fetch / Update Project(Pull) / Push**: Push 대화상자에서 보낼 커밋 확인, force-with-lease 옵션
 - **Console**: 실행한 git 명령과 출력
 - 파일 변경을 자동으로 감지해서 화면을 갱신
+- **충돌 해결**: Conflicts 대화상자(Accept Yours / Accept Theirs / Merge…)와 3-way Merge 창(Yours · Result · Theirs, 충돌마다 Accept Yours / Both / Theirs)
+- **진행 중 작업 배너**: Merge / Rebase / Cherry-pick / Revert 중이면 Commit 창 위에 Resolve · Continue · Skip · Abort
+- **Rebase**: Branches 팝업 "Rebase current onto …", Update Project에서 Merge / Rebase 선택
+- **Cherry-pick / Revert**: Log 우클릭
+- **Stash**: Commit 창의 Stash 탭(Pop / Apply / Drop / Clear, 변경 파일 diff), Stash Changes… (untracked 포함 옵션)
+- **태그**: Log 우클릭 New Tag…(메시지를 쓰면 annotated), Branches 팝업 Tags 그룹(Checkout / Merge / Push / Delete), Push 대화상자 "Push tags"
+- **Annotate**: 파일 우클릭 또는 Diff 화면의 Annotate 버튼, 줄을 클릭하면 Log에서 해당 커밋 선택
 
 ## 기술 구성
 
@@ -70,5 +77,4 @@ git-tools ~/work/api
 
 ## 다음 단계 계획
 
-- 2단계: 3-way 충돌 해결 창, rebase, cherry-pick, revert, stash/shelve, 태그 관리, Annotate(blame)
 - 3단계: 줄 단위 부분 커밋, 파일 히스토리, 브랜치 비교, interactive rebase

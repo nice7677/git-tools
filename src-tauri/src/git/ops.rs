@@ -81,6 +81,24 @@ pub fn merge_message(repo: &Path) -> GitResult<Option<String>> {
     Ok(if msg.is_empty() { None } else { Some(msg) })
 }
 
+fn op_name(kind: OpKind) -> &'static str {
+    match kind {
+        OpKind::Merge => "merge",
+        OpKind::Rebase => "rebase",
+        OpKind::CherryPick => "cherry-pick",
+        OpKind::Revert => "revert",
+    }
+}
+
+/// Starting a new history operation while another one is unfinished is refused up front, so a
+/// git refusal is never mistaken for "stopped on conflicts".
+pub fn ensure_no_operation(repo: &Path) -> GitResult<()> {
+    match operation_state(repo)? {
+        Some(s) => Err(GitError::Other(format!("A {} is in progress. Finish or abort it first.", op_name(s.kind)))),
+        None => Ok(()),
+    }
+}
+
 /// Run a command that may stop on conflicts: stopping is not an error, its output is returned.
 fn run_allow_conflict(repo: &Path, args: &[&str]) -> GitResult<String> {
     let out = runner::command(repo).args(args).output()?;
@@ -97,10 +115,12 @@ fn is_merge_commit(repo: &Path, hash: &str) -> GitResult<bool> {
 }
 
 pub fn rebase(repo: &Path, onto: &str) -> GitResult<String> {
+    ensure_no_operation(repo)?;
     run_allow_conflict(repo, &["rebase", onto])
 }
 
 pub fn cherry_pick(repo: &Path, hash: &str) -> GitResult<String> {
+    ensure_no_operation(repo)?;
     if is_merge_commit(repo, hash)? {
         run_allow_conflict(repo, &["cherry-pick", "-m", "1", hash])
     } else {
@@ -109,6 +129,7 @@ pub fn cherry_pick(repo: &Path, hash: &str) -> GitResult<String> {
 }
 
 pub fn revert(repo: &Path, hash: &str) -> GitResult<String> {
+    ensure_no_operation(repo)?;
     if is_merge_commit(repo, hash)? {
         run_allow_conflict(repo, &["revert", "--no-edit", "-m", "1", hash])
     } else {
