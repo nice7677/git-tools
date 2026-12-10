@@ -6,6 +6,7 @@ import { ContextMenu } from "./components/ContextMenu";
 import { DialogHost } from "./components/Dialog";
 import { CommitPanel } from "./features/commit/CommitPanel";
 import { DiffTabs } from "./features/diff/DiffTabs";
+import { GitToolWindow } from "./features/log/GitToolWindow";
 import { WelcomeScreen } from "./features/welcome/WelcomeScreen";
 import { useStore } from "./store";
 
@@ -43,7 +44,7 @@ export default function App() {
             bottom={[{ id: "git", icon: "branch", title: "Git", active: bottomTool === "git", onClick: () => setBottomTool(bottomTool ? null : "git") }]} />}
           left={leftTool === "commit" ? <CommitPanel /> : null}
           main={<DiffTabs />}
-          bottom={bottomTool ? <div className="panel-header">Git</div> : null}
+          bottom={bottomTool ? <GitToolWindow /> : null}
           status={<div style={{ height: 24, background: "var(--panel)", borderTop: "1px solid var(--border)" }} />}
         />
       )}
