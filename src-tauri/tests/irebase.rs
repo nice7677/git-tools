@@ -177,13 +177,33 @@ fn works_in_path_with_spaces_quotes_and_korean() {
     assert_eq!(subjects(&dir), vec!["b 수정", "c", "a"]);
 }
 
+#[cfg(unix)]
+#[test]
+fn failed_reword_stops_in_rebase_state() {
+    use std::os::unix::fs::PermissionsExt;
+    let r = linear();
+    let p = r.path();
+    let hook = p.join(".git/hooks/commit-msg");
+    std::fs::write(&hook, "#!/bin/sh\nexit 1\n").unwrap();
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let from = rev(p, "HEAD~1");
+    let mut e = entry(p, "HEAD~1", TodoAction::Reword);
+    e.message = Some("rejected".into());
+    let out = interactive_rebase(p, &from, &[e, entry(p, "HEAD", TodoAction::Pick)]).unwrap();
+    // the frontend recognises this text
+    assert!(out.contains("execution failed"), "{out}");
+    assert_eq!(operation_state(p).unwrap().unwrap().kind, OpKind::Rebase);
+}
+
 #[test]
 fn edit_stops_in_rebase_state() {
     let r = linear();
     let p = r.path();
     let from = rev(p, "HEAD~2");
     let entries = vec![entry(p, "HEAD~2", TodoAction::Pick), entry(p, "HEAD~1", TodoAction::Edit), entry(p, "HEAD", TodoAction::Pick)];
-    interactive_rebase(p, &from, &entries).unwrap();
+    let out = interactive_rebase(p, &from, &entries).unwrap();
+    // the frontend recognises an edit stop by this line
+    assert!(out.contains("Stopped at "), "{out}");
     assert_eq!(operation_state(p).unwrap().unwrap().kind, OpKind::Rebase);
     assert_eq!(subjects(p)[0], "c2");
     continue_op(p, OpKind::Rebase).unwrap();
