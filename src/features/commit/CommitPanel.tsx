@@ -7,6 +7,7 @@ import { attempt, confirmDialog, modKey, useStore } from "../../store";
 import { localDiff } from "../diff/requests";
 import { buildTree } from "./buildTree";
 import { ChangesTree } from "./ChangesTree";
+import { nextChecked } from "./checkState";
 
 export function CommitPanel() {
   const repo = useStore((s) => s.repo)!;
@@ -28,16 +29,9 @@ export function CommitPanel() {
 
   // keep checkbox state across refreshes; new tracked changes start checked, unversioned unchecked
   useEffect(() => {
-    const paths = new Set(changes.map((c) => c.path));
-    setChecked((prev) => {
-      const next = new Set<string>();
-      for (const c of changes) {
-        if (prev.has(c.path)) next.add(c.path);
-        else if (!known.current.has(c.path) && c.kind !== "Unversioned") next.add(c.path);
-      }
-      return next;
-    });
-    known.current = paths;
+    const prevKnown = known.current;
+    known.current = new Set(changes.map((c) => c.path));
+    setChecked((prev) => nextChecked(prev, prevKnown, changes));
   }, [changes]);
 
   useEffect(() => { if (commitFocus) msgRef.current?.focus(); }, [commitFocus]);

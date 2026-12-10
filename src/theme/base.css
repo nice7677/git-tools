@@ -57,3 +57,5 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); box-sha
 }
 .tab:hover { color: var(--text); }
 .tab.active { color: var(--text); border-bottom-color: var(--accent); }
+.spinner { width: 10px; height: 10px; border: 2px solid var(--text-muted); border-top-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; display: inline-block; }
+@keyframes spin { to { transform: rotate(360deg); } }

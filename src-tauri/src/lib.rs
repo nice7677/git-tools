@@ -18,6 +18,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::open_repo,
+            commands::initial_repo,
             commands::recent_list,
             commands::recent_remove,
             commands::watch_repo,

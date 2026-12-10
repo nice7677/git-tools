@@ -5,6 +5,7 @@ import type {
 
 export const api = {
   openRepo: (path: string) => invoke<string>("open_repo", { path }),
+  initialRepo: () => invoke<string | null>("initial_repo"),
   recentList: () => invoke<RecentProject[]>("recent_list"),
   recentRemove: (path: string) => invoke<RecentProject[]>("recent_remove", { path }),
   watchRepo: (repo: string) => invoke<void>("watch_repo", { repo }),
