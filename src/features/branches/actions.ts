@@ -1,6 +1,8 @@
 import { api, errText } from "../../api/git";
 import type { BranchInfo } from "../../api/types";
 import { attempt, confirmDialog, promptDialog, useStore } from "../../store";
+import { reportOutcome } from "../merge/opActions";
+import { loadUpdatePrefs, runUpdate } from "./UpdateDialog";
 
 const repo = () => useStore.getState().repo!;
 
@@ -54,10 +56,65 @@ export async function deleteBranch(b: BranchInfo) {
 }
 
 export async function updateProject() {
-  const { head, notify } = useStore.getState();
+  const { head, notify, setUpdateOpen } = useStore.getState();
   if (head && !head.branch) { notify("warning", "Can't update: HEAD is detached"); return; }
   if (head && !head.upstream) { notify("warning", "Can't update: no tracked branch", `Branch '${head.branch}' has no upstream. Push it first or set an upstream.`); return; }
-  await attempt("Update failed", () => api.pull(repo(), false), "Project updated");
+  const prefs = loadUpdatePrefs();
+  if (prefs.skipDialog) await runUpdate(prefs.rebase);
+  else setUpdateOpen(true);
+}
+
+export async function rebaseOnto(b: BranchInfo) {
+  const current = useStore.getState().head?.branch ?? "HEAD";
+  if (!await confirmDialog("Rebase", `Rebase '${current}' onto '${b.name}'?`, { okLabel: "Rebase" })) return;
+  try {
+    const out = await api.rebase(repo(), b.name);
+    reportOutcome("Rebase", out, `Rebased ${current} onto ${b.name}`);
+  } catch (e) {
+    useStore.getState().notify("error", "Rebase failed", errText(e));
+  } finally {
+    useStore.getState().refresh();
+  }
+}
+
+export async function cherryPick(hash: string, subject: string) {
+  try {
+    const out = await api.cherryPick(repo(), hash);
+    reportOutcome("Cherry-pick", out, `Cherry-picked ${hash.slice(0, 8)} ${subject}`);
+  } catch (e) {
+    useStore.getState().notify("error", "Cherry-pick failed", errText(e));
+  } finally {
+    useStore.getState().refresh();
+  }
+}
+
+export async function revertCommit(hash: string, subject: string) {
+  if (!await confirmDialog("Revert Commit", `Create a new commit that reverts ${hash.slice(0, 8)} "${subject}"?`, { okLabel: "Revert" })) return;
+  try {
+    const out = await api.revert(repo(), hash);
+    reportOutcome("Revert", out, `Reverted ${hash.slice(0, 8)}`);
+  } catch (e) {
+    useStore.getState().notify("error", "Revert failed", errText(e));
+  } finally {
+    useStore.getState().refresh();
+  }
+}
+
+export async function pushTag(name: string) {
+  const remotes = await api.remotes(repo()).catch(() => [] as string[]);
+  const remote = remotes.includes("origin") ? "origin" : remotes[0];
+  if (!remote) { useStore.getState().notify("warning", "No remotes configured"); return; }
+  await attempt("Push tag failed", () => api.pushTag(repo(), remote, name), `Pushed tag ${name} to ${remote}`);
+}
+
+export async function deleteTag(name: string) {
+  if (!await confirmDialog("Delete Tag", `Delete local tag '${name}'?`, { okLabel: "Delete", danger: true })) return;
+  await attempt("Delete tag failed", () => api.deleteTag(repo(), name), `Deleted tag ${name}`);
+}
+
+export async function checkoutTag(name: string) {
+  if (!await confirmDialog("Checkout Tag", `Checkout tag '${name}'? HEAD will be detached.`, { okLabel: "Checkout" })) return;
+  await attempt("Checkout failed", () => api.checkoutRevision(repo(), `refs/tags/${name}^{commit}`), `Checked out ${name}`);
 }
 
 export async function fetchAll() {

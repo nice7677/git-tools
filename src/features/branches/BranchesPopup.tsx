@@ -3,8 +3,23 @@ import type { BranchInfo } from "../../api/types";
 import { MenuList } from "../../components/ContextMenu";
 import { Icon } from "../../components/Icon";
 import { MenuItem, useStore } from "../../store";
-import { checkoutBranch, deleteBranch, fetchAll, mergeIntoCurrent, newBranch, renameBranch, updateProject } from "./actions";
+import { api } from "../../api/git";
+import type { TagInfo } from "../../api/types";
+import { checkoutBranch, checkoutTag, deleteBranch, deleteTag, fetchAll, mergeIntoCurrent, newBranch, pushTag, rebaseOnto, renameBranch, updateProject } from "./actions";
 import { filterBranches } from "./filterBranches";
+
+function tagItems(t: TagInfo, current: string | null, close: () => void): MenuItem[] {
+  const run = (f: () => void) => () => { close(); f(); };
+  const asBranch = { name: t.name, isRemote: false, isCurrent: false, upstream: null, ahead: 0, behind: 0, lastCommitTime: t.time };
+  return [
+    { label: "Checkout", onClick: run(() => checkoutTag(t.name)) },
+    { label: `New Branch from '${t.name}'…`, onClick: run(() => newBranch(t.name)) },
+    { label: `Merge '${t.name}' into '${current ?? "HEAD"}'`, disabled: !current, onClick: run(() => mergeIntoCurrent(asBranch)) },
+    { separator: true },
+    { label: "Push to Remote", onClick: run(() => pushTag(t.name)) },
+    { label: "Delete", danger: true, onClick: run(() => deleteTag(t.name)) },
+  ];
+}
 
 function itemsFor(b: BranchInfo, current: string | null, close: () => void): MenuItem[] {
   const run = (f: () => void) => () => { close(); f(); };
@@ -21,6 +36,7 @@ function itemsFor(b: BranchInfo, current: string | null, close: () => void): Men
     { label: "Checkout", onClick: run(() => checkoutBranch(b)) },
     { label: `New Branch from '${b.name}'…`, onClick: run(() => newBranch(b.name)) },
     { separator: true },
+    { label: `Rebase '${cur}' onto '${b.name}'`, disabled: !current, onClick: run(() => rebaseOnto(b)) },
     { label: `Merge '${b.name}' into '${cur}'`, disabled: !current, onClick: run(() => mergeIntoCurrent(b)) },
   ];
   if (!b.isRemote) {
@@ -36,12 +52,19 @@ export function BranchesPopup() {
   const close = () => useStore.getState().setBranchesOpen(null);
   const [q, setQ] = useState("");
   const [sub, setSub] = useState<{ name: string; x: number; y: number } | null>(null);
-  const [collapsed, setCollapsed] = useState<{ local: boolean; remote: boolean }>({ local: false, remote: false });
+  const [collapsed, setCollapsed] = useState<{ local: boolean; remote: boolean; tags: boolean }>({ local: false, remote: false, tags: true });
+  const [tags, setTags] = useState<TagInfo[]>([]);
   const [active, setActive] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
   const [adj, setAdj] = useState<{ x: number; y: number } | null>(null);
 
-  useEffect(() => { if (pos) { setQ(""); setSub(null); setActive(0); useStore.getState().refresh(); } }, [pos]);
+  useEffect(() => {
+    if (!pos) return;
+    setQ(""); setSub(null); setActive(0);
+    useStore.getState().refresh();
+    const repo = useStore.getState().repo;
+    if (repo) api.tags(repo).then(setTags).catch(() => setTags([]));
+  }, [pos]);
   useLayoutEffect(() => {
     if (!pos || !ref.current) return;
     const r = ref.current.getBoundingClientRect();
@@ -64,7 +87,7 @@ export function BranchesPopup() {
     setSub({ name: b.name + (b.isRemote ? "@r" : ""), x: r.right + 2, y: r.top - 5 });
   };
 
-  const section = (title: string, key: "local" | "remote", list: BranchInfo[]) => list.length === 0 ? null : (
+  const section = (title: string, key: "local" | "remote" | "tags", list: BranchInfo[]) => list.length === 0 ? null : (
     <>
       <div className="row" style={{ fontWeight: 600, fontSize: 12, color: "var(--text-muted)", paddingLeft: 10, cursor: "pointer" }}
         onClick={() => setCollapsed((c) => ({ ...c, [key]: !c[key] }))}>
@@ -119,9 +142,32 @@ export function BranchesPopup() {
         </>}
         {section("Local", "local", local)}
         {section("Remote", "remote", remote)}
+        {(() => {
+          const needle = q.trim().toLowerCase();
+          const shown = tags.filter((t) => !needle || t.name.toLowerCase().includes(needle));
+          if (!shown.length) return null;
+          return <>
+            <div className="row" style={{ fontWeight: 600, fontSize: 12, color: "var(--text-muted)", paddingLeft: 10, cursor: "pointer" }}
+              onClick={() => setCollapsed((c) => ({ ...c, tags: !c.tags }))}>
+              <Icon name={collapsed.tags && !needle ? "chevronRight" : "chevronDown"} size={12} /> Tags
+            </div>
+            {(!collapsed.tags || needle) && shown.map((t) => (
+              <div key={"tag:" + t.name} className="row" style={{ margin: "0 5px", borderRadius: 4, paddingLeft: 18, background: sub?.name === "tag:" + t.name ? "var(--selection)" : undefined }}
+                onMouseEnter={(e) => { const r = e.currentTarget.getBoundingClientRect(); setSub({ name: "tag:" + t.name, x: r.right + 2, y: r.top - 5 }); }}>
+                <Icon name="tag" size={14} color="var(--ref-tag)" />
+                <span className="ellipsis" style={{ flex: 1 }} title={t.message || t.name}>{t.name}</span>
+                <Icon name="chevronRight" size={14} color="var(--text-muted)" />
+              </div>
+            ))}
+          </>;
+        })()}
         {local.length === 0 && remote.length === 0 && <div className="muted" style={{ padding: "6px 14px" }}>{branches.length ? "No matching branches" : "No branches yet"}</div>}
       </div>
       {sub && subBranch && <MenuList items={itemsFor(subBranch, current, close)} x={sub.x} y={sub.y} onClose={() => setSub(null)} />}
+      {sub && sub.name.startsWith("tag:") && (() => {
+        const t = tags.find((x) => "tag:" + x.name === sub.name);
+        return t ? <MenuList items={tagItems(t, current, close)} x={sub.x} y={sub.y} onClose={() => setSub(null)} /> : null;
+      })()}
     </div>
   );
 }

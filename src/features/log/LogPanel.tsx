@@ -10,6 +10,7 @@ import { CommitDetails } from "./CommitDetails";
 import { formatDate, looksLikeHash } from "./format";
 import { GraphCell, graphWidth, ROW_H } from "./GraphCell";
 import { RefBadge } from "./RefBadge";
+import { cherryPick, revertCommit } from "../branches/actions";
 
 const PAGE = 200;
 type ResetMode = "soft" | "mixed" | "hard" | "keep";
@@ -49,6 +50,7 @@ export function LogPanel() {
   const version = useStore((s) => s.refsVersion);
   const branches = useStore((s) => s.branches);
   const head = useStore((s) => s.head);
+  const op = useStore((s) => s.op);
   const { showMenu, notify } = useStore.getState();
 
   const [search, setSearch] = useState("");
@@ -195,6 +197,11 @@ export function LogPanel() {
         },
       },
       { label: "Reset Current Branch to Here…", disabled: !currentBranch, onClick: () => setResetFor(c) },
+      { separator: true },
+      { label: "Cherry-Pick", disabled: !!op || c.refs.some((r) => r.kind === "Head"), onClick: () => cherryPick(c.hash, c.subject) },
+      { label: "Revert Commit", disabled: !!op, onClick: () => revertCommit(c.hash, c.subject) },
+      { separator: true },
+      { label: "New Tag…", onClick: () => useStore.getState().setTagDialog({ target: c.hash, label: c.shortHash }) },
     ]);
   };
 

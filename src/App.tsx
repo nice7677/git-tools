@@ -14,6 +14,8 @@ import { Notifications } from "./features/notify/Notifications";
 import { PushDialog } from "./features/push/PushDialog";
 import { ConflictsDialog } from "./features/merge/ConflictsDialog";
 import { MergeWindow } from "./features/merge/MergeWindow";
+import { UpdateDialog } from "./features/branches/UpdateDialog";
+import { TagDialog } from "./features/branches/TagDialog";
 import { openProject, WelcomeScreen } from "./features/welcome/WelcomeScreen";
 import { api } from "./api/git";
 import { useShortcuts } from "./shortcuts";
@@ -79,6 +81,8 @@ export default function App() {
       {repo && <PushDialog />}
       {repo && <ConflictsDialog />}
       {repo && <MergeWindow />}
+      {repo && <UpdateDialog />}
+      {repo && <TagDialog />}
       <ContextMenu />
       <DialogHost />
       <Notifications />

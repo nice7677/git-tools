@@ -14,6 +14,7 @@ export function PushDialog() {
   const [remotes, setRemotes] = useState<string[]>([]);
   const [remote, setRemote] = useState("");
   const [force, setForce] = useState(false);
+  const [pushTags, setPushTags] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -23,7 +24,7 @@ export function PushDialog() {
 
   useEffect(() => {
     if (!open || !repo) return;
-    setCommits(null); setErr(null); setForce(false);
+    setCommits(null); setErr(null); setForce(false); setPushTags(false);
     Promise.all([api.outgoing(repo), api.remotes(repo)]).then(([c, r]) => {
       setCommits(c);
       setRemotes(r);
@@ -40,7 +41,7 @@ export function PushDialog() {
     setBusy(true);
     close();
     const setUpstream = !upstream;
-    await attempt("Push failed", () => api.push(repo, branch, remote, setUpstream, force, false), `Pushed ${commits?.length ?? 0} commit${commits?.length === 1 ? "" : "s"} to ${remote}/${branch}`);
+    await attempt("Push failed", () => api.push(repo, branch, remote, setUpstream, force, pushTags), `Pushed ${commits?.length ?? 0} commit${commits?.length === 1 ? "" : "s"} to ${remote}/${branch}`);
     setBusy(false);
   };
 
@@ -72,10 +73,13 @@ export function PushDialog() {
       <label style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 12 }}>
         <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} style={{ accentColor: "var(--accent)" }} /> Force push
       </label>
+      <label style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6 }}>
+        <input type="checkbox" checked={pushTags} onChange={(e) => setPushTags(e.target.checked)} style={{ accentColor: "var(--accent)" }} /> Push tags
+      </label>
     </>
   );
 
-  const canPush = !!branch && !!remote && !!commits && !err && (commits.length > 0 || !upstream || force);
+  const canPush = !!branch && !!remote && !!commits && !err && (commits.length > 0 || !upstream || force || pushTags);
   return (
     <Modal title={`Push Commits to ${repo.slice(repo.replace(/\\/g, "/").lastIndexOf("/") + 1)}`} onClose={close} width={620} footer={<>
       <button className="btn" onClick={close}>Cancel</button>

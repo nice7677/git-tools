@@ -30,6 +30,9 @@ interface AppState {
   op: OpState | null;
   conflictsOpen: boolean;
   mergeFile: string | null;
+  tagDialog: { target: string; label: string } | null;
+  updateOpen: boolean;
+  stashOpen: boolean;
   /** bumps on any repository change (working-tree diffs reload) */
   version: number;
   /** bumps when refs/HEAD change (log reloads) */
@@ -69,6 +72,9 @@ interface AppState {
   setPushOpen(v: boolean): void;
   setConflictsOpen(v: boolean): void;
   setMergeFile(path: string | null): void;
+  setTagDialog(v: { target: string; label: string } | null): void;
+  setUpdateOpen(v: boolean): void;
+  setStashOpen(v: boolean): void;
   setBranchesOpen(v: { x: number; y: number } | null): void;
   focusCommit(): void;
 }
@@ -81,6 +87,9 @@ export const useStore = create<AppState>((set, get) => ({
   op: null,
   conflictsOpen: false,
   mergeFile: null,
+  tagDialog: null,
+  updateOpen: false,
+  stashOpen: false,
   version: 0,
   refsVersion: 0,
   ops: {},
@@ -151,6 +160,9 @@ export const useStore = create<AppState>((set, get) => ({
   setPushOpen(v) { set({ pushOpen: v }); },
   setConflictsOpen(v) { set({ conflictsOpen: v }); },
   setMergeFile(path) { set({ mergeFile: path }); },
+  setTagDialog(v) { set({ tagDialog: v }); },
+  setUpdateOpen(v) { set({ updateOpen: v }); },
+  setStashOpen(v) { set({ stashOpen: v }); },
   setBranchesOpen(v) { set({ branchesOpen: v }); },
   focusCommit() { set({ leftTool: "commit", commitFocus: get().commitFocus + 1 }); },
 }));
