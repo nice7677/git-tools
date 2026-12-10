@@ -12,6 +12,8 @@ import { DiffTabs } from "./features/diff/DiffTabs";
 import { GitToolWindow } from "./features/log/GitToolWindow";
 import { Notifications } from "./features/notify/Notifications";
 import { PushDialog } from "./features/push/PushDialog";
+import { ConflictsDialog } from "./features/merge/ConflictsDialog";
+import { MergeWindow } from "./features/merge/MergeWindow";
 import { openProject, WelcomeScreen } from "./features/welcome/WelcomeScreen";
 import { api } from "./api/git";
 import { useShortcuts } from "./shortcuts";
@@ -75,6 +77,8 @@ export default function App() {
       )}
       {repo && <BranchesPopup />}
       {repo && <PushDialog />}
+      {repo && <ConflictsDialog />}
+      {repo && <MergeWindow />}
       <ContextMenu />
       <DialogHost />
       <Notifications />

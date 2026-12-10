@@ -1,0 +1,73 @@
+import { useEffect, useState } from "react";
+import { api, errText } from "../../api/git";
+import { Modal } from "../../components/Dialog";
+import { Icon } from "../../components/Icon";
+import { confirmDialog, useStore } from "../../store";
+import { sideLabels } from "./opActions";
+
+export function ConflictsDialog() {
+  const open = useStore((s) => s.conflictsOpen);
+  const repo = useStore((s) => s.repo);
+  const op = useStore((s) => s.op);
+  const files = useStore((s) => s.changes.filter((c) => c.kind === "Conflicted").map((c) => c.path));
+  const { setConflictsOpen, setMergeFile, notify, refresh } = useStore.getState();
+  const [sel, setSel] = useState<Set<string>>(new Set());
+
+  useEffect(() => { if (open) setSel(new Set(files.slice(0, 1))); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [open]);
+  useEffect(() => { if (open && files.length === 0) { setConflictsOpen(false); notify("success", "All conflicts resolved"); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [open, files.length]);
+  if (!open || !repo) return null;
+  const labels = sideLabels(op);
+  const selected = files.filter((f) => sel.has(f));
+
+  const accept = async (side: "ours" | "theirs") => {
+    if (!selected.length) return;
+    const name = side === "ours" ? labels.ours : labels.theirs;
+    if (!await confirmDialog("Accept " + name, `Resolve ${selected.length} file${selected.length === 1 ? "" : "s"} by taking ${name} entirely?`, { okLabel: "Accept" })) return;
+    try { await api.acceptSide(repo, selected, side); } catch (e) { notify("error", "Resolve failed", errText(e)); }
+    refresh();
+  };
+
+  const merge = async () => {
+    const f = selected[0];
+    if (!f) return;
+    try {
+      const v = await api.conflictVersions(repo, f);
+      if (v.ours === null || v.theirs === null) {
+        notify("warning", "Cannot merge", `${f} was deleted on one side. Use Accept ${v.ours === null ? "Theirs" : "Yours"} or Accept ${v.ours === null ? "Yours (delete)" : "Theirs (delete)"}.`);
+        return;
+      }
+      setMergeFile(f);
+    } catch (e) { notify("error", "Cannot load conflict", errText(e)); }
+  };
+
+  return (
+    <Modal title="Conflicts" width={720} onClose={() => setConflictsOpen(false)} footer={<button className="btn" onClick={() => setConflictsOpen(false)}>Close</button>}>
+      <div style={{ display: "flex", gap: 12 }}>
+        <div style={{ flex: 1, border: "1px solid var(--border)", borderRadius: 6, background: "var(--bg)", minHeight: 240, maxHeight: 420, overflow: "auto" }}>
+          <div className="row muted" style={{ fontSize: 12, borderBottom: "1px solid var(--border)" }}>
+            <span style={{ flex: 1 }}>Name</span><span style={{ width: 150 }}>{labels.ours}</span><span style={{ width: 150 }}>{labels.theirs}</span>
+          </div>
+          {files.map((f) => (
+            <div key={f} className={"row" + (sel.has(f) ? " selected focused" : "")}
+              onMouseDown={(e) => {
+                const s = new Set(e.metaKey || e.ctrlKey ? sel : []);
+                if (s.has(f) && (e.metaKey || e.ctrlKey)) s.delete(f); else s.add(f);
+                setSel(s);
+              }}
+              onDoubleClick={() => { setSel(new Set([f])); setTimeout(merge, 0); }}>
+              <Icon name="file" size={14} color="#8d9096" />
+              <span className="ellipsis k-conflicted" style={{ flex: 1 }} title={f}>{f}</span>
+              <span className="muted" style={{ width: 150 }}>Modified</span>
+              <span className="muted" style={{ width: 150 }}>Modified</span>
+            </div>
+          ))}
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, width: 150 }}>
+          <button className="btn" disabled={!selected.length} onClick={() => accept("ours")}>Accept Yours</button>
+          <button className="btn" disabled={!selected.length} onClick={() => accept("theirs")}>Accept Theirs</button>
+          <button className="btn primary" disabled={selected.length !== 1} onClick={merge}>Merge…</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

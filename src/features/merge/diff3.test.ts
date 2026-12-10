@@ -48,5 +48,8 @@ describe("resultText", () => {
     const both = resultText(segs, ["both", "ours"]);
     expect(both.text).toBe("a\nOURS\nTHEIRS\nc\nx\n");
     expect(both.ranges).toEqual([{ start: 2, end: 3 }, { start: 5, end: 5 }]);
+    // character offsets, used to place editor decorations (end exclusive)
+    expect(both.offsets).toEqual([{ from: 2, to: 14 }, { from: 16, to: 18 }]);
+    expect(resultText(segs, [null, null]).offsets).toEqual([{ from: 2, to: 4 }, { from: 6, to: 6 }]);
   });
 });

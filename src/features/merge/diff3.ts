@@ -57,11 +57,14 @@ export function chosenText(seg: Extract<Segment, { kind: "conflict" }>, choice: 
 const countLines = (s: string) => lines(s).length;
 
 /** Build the merge result; `ranges[i]` is the 1-based inclusive line range of conflict i (end < start when empty). */
-export function resultText(segments: Segment[], choices: Choice[]): { text: string; ranges: { start: number; end: number }[] } {
+export function resultText(segments: Segment[], choices: Choice[]): {
+  text: string; ranges: { start: number; end: number }[]; offsets: { from: number; to: number }[];
+} {
   let text = "";
   let line = 1;
   let c = 0;
   const ranges: { start: number; end: number }[] = [];
+  const offsets: { from: number; to: number }[] = [];
   for (const s of segments) {
     if (s.kind === "common") {
       text += s.text;
@@ -70,9 +73,10 @@ export function resultText(segments: Segment[], choices: Choice[]): { text: stri
       const t = chosenText(s, choices[c++] ?? null);
       const n = countLines(t);
       ranges.push({ start: line, end: line + n - 1 });
+      offsets.push({ from: text.length, to: text.length + t.length });
       text += t;
       line += n;
     }
   }
-  return { text, ranges };
+  return { text, ranges, offsets };
 }

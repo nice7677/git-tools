@@ -8,12 +8,14 @@ import { localDiff } from "../diff/requests";
 import { buildTree } from "./buildTree";
 import { ChangesTree } from "./ChangesTree";
 import { nextChecked } from "./checkState";
+import { OpBanner } from "../merge/OpBanner";
 
 export function CommitPanel() {
   const repo = useStore((s) => s.repo)!;
   const changes = useStore((s) => s.changes);
   const head = useStore((s) => s.head);
   const commitFocus = useStore((s) => s.commitFocus);
+  const op = useStore((s) => s.op);
   const { openDiff, showMenu, refresh, notify, setPushOpen } = useStore.getState();
 
   const [checked, setChecked] = useState<Set<string>>(new Set());
@@ -35,6 +37,12 @@ export function CommitPanel() {
   }, [changes]);
 
   useEffect(() => { if (commitFocus) msgRef.current?.focus(); }, [commitFocus]);
+
+  // merge / cherry-pick / revert: prefill the message git prepared
+  useEffect(() => {
+    if (!op || op.kind === "Rebase") return;
+    api.mergeMessage(repo).then((m) => { if (m) setMessage((cur) => (cur.trim() ? cur : m)); }).catch(() => {});
+  }, [op?.kind, op?.otherLabel, repo]);
 
   const tree = useMemo(() => buildTree(changes), [changes]);
   const hasCommits = head?.hasCommits ?? false;
@@ -95,7 +103,9 @@ export function CommitPanel() {
   const menu = (e: React.MouseEvent, items: FileChange[]) => {
     const unversioned = items.filter((c) => c.kind === "Unversioned");
     const tracked = items.filter((c) => c.kind !== "Unversioned");
+    const conflicted = items.filter((c) => c.kind === "Conflicted");
     showMenu(e.clientX, e.clientY, [
+      ...(conflicted.length ? [{ label: "Resolve Conflicts…", onClick: () => useStore.getState().setConflictsOpen(true) }, { separator: true }] : []),
       { label: "Show Diff", shortcut: `${modKey}D`, disabled: items.length !== 1, onClick: () => openDiff(localDiff(items[0], hasCommits)) },
       { separator: true },
       { label: "Rollback…", shortcut: `${modKey}⌥Z`.replace("Ctrl+⌥", "Ctrl+Alt+"), disabled: !tracked.length, onClick: () => rollback(tracked) },
@@ -124,7 +134,9 @@ export function CommitPanel() {
         <button className="icon-btn" title="Expand All" onClick={() => setExpandSignal((s) => ({ expand: true, n: s.n + 1 }))}><Icon name="expandAll" /></button>
         <button className="icon-btn" title="Collapse All" onClick={() => setExpandSignal((s) => ({ expand: false, n: s.n + 1 }))}><Icon name="collapseAll" /></button>
       </div>
-      <ChangesTree nodes={tree} checked={checked} onCheck={onCheck} onOpen={(c) => openDiff(localDiff(c, hasCommits))}
+      <OpBanner />
+      <ChangesTree nodes={tree} checked={checked} onCheck={onCheck}
+        onOpen={(c) => (c.kind === "Conflicted" ? useStore.getState().setConflictsOpen(true) : openDiff(localDiff(c, hasCommits)))}
         onSelectionChange={setSelection} onContextMenu={menu} emptyText="No changes" expandSignal={expandSignal} />
       <Splitter dir="y" onDrag={(d) => setMsgH((h) => Math.max(60, Math.min(500, h - d)))} />
       <div style={{ padding: 8, display: "flex", flexDirection: "column", gap: 8, flexShrink: 0 }}>

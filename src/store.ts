@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { api, errText } from "./api/git";
-import type { BranchInfo, DiffRequest, FileChange, HeadInfo } from "./api/types";
+import type { BranchInfo, DiffRequest, FileChange, HeadInfo, OpState } from "./api/types";
 
 export type NoteKind = "success" | "error" | "info" | "warning";
 export interface Note { id: number; kind: NoteKind; title: string; body?: string }
@@ -26,6 +26,10 @@ interface AppState {
   changes: FileChange[];
   head: HeadInfo | null;
   branches: BranchInfo[];
+  /** merge / rebase / cherry-pick / revert in progress */
+  op: OpState | null;
+  conflictsOpen: boolean;
+  mergeFile: string | null;
   /** bumps on any repository change (working-tree diffs reload) */
   version: number;
   /** bumps when refs/HEAD change (log reloads) */
@@ -63,6 +67,8 @@ interface AppState {
   showMenu(x: number, y: number, items: MenuItem[]): void;
   hideMenu(): void;
   setPushOpen(v: boolean): void;
+  setConflictsOpen(v: boolean): void;
+  setMergeFile(path: string | null): void;
   setBranchesOpen(v: { x: number; y: number } | null): void;
   focusCommit(): void;
 }
@@ -72,6 +78,9 @@ export const useStore = create<AppState>((set, get) => ({
   changes: [],
   head: null,
   branches: [],
+  op: null,
+  conflictsOpen: false,
+  mergeFile: null,
   version: 0,
   refsVersion: 0,
   ops: {},
@@ -89,7 +98,7 @@ export const useStore = create<AppState>((set, get) => ({
   commitFocus: 0,
 
   setRepo(repo) {
-    set({ repo, changes: [], head: null, branches: [], diffs: [], activeDiff: -1, consoleLines: [], version: get().version + 1, refsVersion: get().refsVersion + 1 });
+    set({ repo, changes: [], head: null, branches: [], op: null, conflictsOpen: false, mergeFile: null, diffs: [], activeDiff: -1, consoleLines: [], version: get().version + 1, refsVersion: get().refsVersion + 1 });
     if (repo) {
       api.watchRepo(repo).catch(() => {});
       get().refresh();
@@ -101,8 +110,8 @@ export const useStore = create<AppState>((set, get) => ({
     const repo = get().repo;
     if (!repo) return;
     try {
-      const [changes, head, branches] = await Promise.all([api.status(repo), api.headInfo(repo), api.branches(repo)]);
-      if (get().repo === repo) set({ changes, head, branches });
+      const [changes, head, branches, op] = await Promise.all([api.status(repo), api.headInfo(repo), api.branches(repo), api.operationState(repo)]);
+      if (get().repo === repo) set({ changes, head, branches, op });
     } catch (e) {
       get().notify("error", "Failed to read repository state", errText(e));
     }
@@ -140,6 +149,8 @@ export const useStore = create<AppState>((set, get) => ({
   showMenu(x, y, items) { set({ menu: { x, y, items } }); },
   hideMenu() { set({ menu: null }); },
   setPushOpen(v) { set({ pushOpen: v }); },
+  setConflictsOpen(v) { set({ conflictsOpen: v }); },
+  setMergeFile(path) { set({ mergeFile: path }); },
   setBranchesOpen(v) { set({ branchesOpen: v }); },
   focusCommit() { set({ leftTool: "commit", commitFocus: get().commitFocus + 1 }); },
 }));
