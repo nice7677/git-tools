@@ -57,7 +57,7 @@ export async function updateProject() {
   const { head, notify } = useStore.getState();
   if (head && !head.branch) { notify("warning", "Can't update: HEAD is detached"); return; }
   if (head && !head.upstream) { notify("warning", "Can't update: no tracked branch", `Branch '${head.branch}' has no upstream. Push it first or set an upstream.`); return; }
-  await attempt("Update failed", () => api.pull(repo()), "Project updated");
+  await attempt("Update failed", () => api.pull(repo(), false), "Project updated");
 }
 
 export async function fetchAll() {

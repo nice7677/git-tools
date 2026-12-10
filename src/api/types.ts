@@ -20,3 +20,11 @@ export interface HeadInfo {
 export interface RecentProject { path: string; name: string; openedAt: number }
 /** leftRev/rightRev: git revision; rightRev null = working tree; leftRev null = empty (no base) */
 export interface DiffRequest { title: string; path: string; leftPath?: string; leftRev: string | null; rightRev: string | null }
+
+export type OpKind = "Merge" | "Rebase" | "CherryPick" | "Revert";
+export interface OpState { kind: OpKind; headLabel: string; otherLabel: string }
+export interface ConflictVersions { base: string | null; ours: string | null; theirs: string | null; merged: string }
+export interface StashEntry { index: number; reference: string; hash: string; message: string; branch: string; time: number }
+export interface StashFile { change: FileChange; untracked: boolean }
+export interface TagInfo { name: string; target: string; annotated: boolean; message: string; time: number }
+export interface BlameLine { hash: string; author: string; time: number; summary: string }

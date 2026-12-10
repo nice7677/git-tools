@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
-  BranchInfo, CommitInfo, FileChange, FileContent, HeadInfo, LogFilter, LogPage, RecentProject,
+  BlameLine, BranchInfo, CommitInfo, ConflictVersions, FileChange, FileContent, HeadInfo, LogFilter, LogPage, OpKind, OpState,
+  RecentProject, StashEntry, StashFile, TagInfo,
 } from "./types";
 
 export const api = {
@@ -40,10 +41,37 @@ export const api = {
   merge: (repo: string, name: string) => invoke<string>("merge", { repo, name }),
 
   fetch: (repo: string) => invoke<void>("fetch", { repo }),
-  pull: (repo: string) => invoke<void>("pull", { repo }),
-  push: (repo: string, branch: string, remoteName: string, setUpstream: boolean, force: boolean) =>
-    invoke<void>("push", { repo, branch, remoteName, setUpstream, force }),
+  pull: (repo: string, rebase: boolean) => invoke<void>("pull", { repo, rebase }),
+  push: (repo: string, branch: string, remoteName: string, setUpstream: boolean, force: boolean, tags: boolean) =>
+    invoke<void>("push", { repo, branch, remoteName, setUpstream, force, tags }),
   outgoing: (repo: string) => invoke<CommitInfo[]>("outgoing", { repo }),
+
+  operationState: (repo: string) => invoke<OpState | null>("operation_state", { repo }),
+  mergeMessage: (repo: string) => invoke<string | null>("merge_message", { repo }),
+  continueOp: (repo: string, kind: OpKind) => invoke<string>("continue_op", { repo, kind }),
+  abortOp: (repo: string, kind: OpKind) => invoke<void>("abort_op", { repo, kind }),
+  skipOp: (repo: string, kind: OpKind) => invoke<string>("skip_op", { repo, kind }),
+  rebase: (repo: string, onto: string) => invoke<string>("rebase", { repo, onto }),
+  cherryPick: (repo: string, hash: string) => invoke<string>("cherry_pick", { repo, hash }),
+  revert: (repo: string, hash: string) => invoke<string>("revert", { repo, hash }),
+
+  conflictVersions: (repo: string, path: string) => invoke<ConflictVersions>("conflict_versions", { repo, path }),
+  resolveConflict: (repo: string, path: string, content: string) => invoke<void>("resolve_conflict", { repo, path, content }),
+  acceptSide: (repo: string, paths: string[], side: "ours" | "theirs") => invoke<void>("accept_side", { repo, paths, side }),
+
+  stashList: (repo: string) => invoke<StashEntry[]>("stash_list", { repo }),
+  stashSave: (repo: string, message: string | null, includeUntracked: boolean) => invoke<void>("stash_save", { repo, message, includeUntracked }),
+  stashApply: (repo: string, reference: string, pop: boolean) => invoke<string>("stash_apply", { repo, reference, pop }),
+  stashDrop: (repo: string, reference: string) => invoke<void>("stash_drop", { repo, reference }),
+  stashClear: (repo: string) => invoke<void>("stash_clear", { repo }),
+  stashFiles: (repo: string, hash: string) => invoke<StashFile[]>("stash_files", { repo, hash }),
+
+  tags: (repo: string) => invoke<TagInfo[]>("list_tags", { repo }),
+  createTag: (repo: string, name: string, target: string, message: string | null) => invoke<void>("create_tag", { repo, name, target, message }),
+  deleteTag: (repo: string, name: string) => invoke<void>("delete_tag", { repo, name }),
+  pushTag: (repo: string, remoteName: string, name: string) => invoke<void>("push_tag", { repo, remoteName, name }),
+
+  blame: (repo: string, path: string) => invoke<BlameLine[]>("blame", { repo, path }),
 };
 
 export function errText(e: unknown): string {

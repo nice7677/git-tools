@@ -1,5 +1,5 @@
 use crate::error::{GitError, GitResult};
-use crate::git::{self, branches, commit as gcommit, content, graph, log, remote, status as gstatus, types::*};
+use crate::git::{self, blame, conflicts, ops, stash, tags, branches, commit as gcommit, content, graph, log, remote, status as gstatus, types::*};
 use crate::recent::{self, RecentProject};
 use crate::state::{AppState, LogCache};
 use crate::watcher;
@@ -398,3 +398,153 @@ pub fn recent_file(app: &AppHandle) -> PathBuf {
     app.path().app_config_dir().unwrap_or_else(|_| std::env::temp_dir()).join("recent.json")
 }
 
+
+// ---------- phase 2: operations ----------
+
+/// Like `mutate`, but echoes git's output (e.g. CONFLICT lines) to the console.
+async fn mutate_out(app: AppHandle, repo: String, label: String, f: impl FnOnce(PathBuf) -> GitResult<String> + Send + 'static) -> GitResult<String> {
+    let (a, r) = (app.clone(), repo.clone());
+    let out = mutate(app, repo, label, f).await?;
+    for l in out.lines().filter(|l| !l.trim().is_empty()) {
+        console(&a, &r, l, l.starts_with("CONFLICT") || l.starts_with("error"));
+    }
+    Ok(out)
+}
+
+fn op_cmd(kind: ops::OpKind) -> &'static str {
+    match kind {
+        ops::OpKind::Merge => "merge",
+        ops::OpKind::Rebase => "rebase",
+        ops::OpKind::CherryPick => "cherry-pick",
+        ops::OpKind::Revert => "revert",
+    }
+}
+
+#[tauri::command]
+pub async fn operation_state(repo: String) -> GitResult<Option<ops::OpState>> {
+    blocking(move || ops::operation_state(&PathBuf::from(repo))).await
+}
+
+#[tauri::command]
+pub async fn merge_message(repo: String) -> GitResult<Option<String>> {
+    blocking(move || ops::merge_message(&PathBuf::from(repo))).await
+}
+
+#[tauri::command]
+pub async fn continue_op(app: AppHandle, repo: String, kind: ops::OpKind) -> GitResult<String> {
+    mutate_out(app, repo, format!("git {} --continue", op_cmd(kind)), move |p| ops::continue_op(&p, kind)).await
+}
+
+#[tauri::command]
+pub async fn abort_op(app: AppHandle, repo: String, kind: ops::OpKind) -> GitResult<()> {
+    mutate(app, repo, format!("git {} --abort", op_cmd(kind)), move |p| ops::abort_op(&p, kind)).await
+}
+
+#[tauri::command]
+pub async fn skip_op(app: AppHandle, repo: String, kind: ops::OpKind) -> GitResult<String> {
+    mutate_out(app, repo, format!("git {} --skip", op_cmd(kind)), move |p| ops::skip_op(&p, kind)).await
+}
+
+#[tauri::command]
+pub async fn rebase(app: AppHandle, repo: String, onto: String) -> GitResult<String> {
+    let label = format!("git rebase {onto}");
+    mutate_out(app, repo, label, move |p| ops::rebase(&p, &onto)).await
+}
+
+#[tauri::command]
+pub async fn cherry_pick(app: AppHandle, repo: String, hash: String) -> GitResult<String> {
+    let label = format!("git cherry-pick {hash}");
+    mutate_out(app, repo, label, move |p| ops::cherry_pick(&p, &hash)).await
+}
+
+#[tauri::command]
+pub async fn revert(app: AppHandle, repo: String, hash: String) -> GitResult<String> {
+    let label = format!("git revert {hash}");
+    mutate_out(app, repo, label, move |p| ops::revert(&p, &hash)).await
+}
+
+// ---------- phase 2: conflicts ----------
+
+#[tauri::command]
+pub async fn conflict_versions(repo: String, path: String) -> GitResult<conflicts::ConflictVersions> {
+    blocking(move || conflicts::conflict_versions(&PathBuf::from(repo), &path)).await
+}
+
+#[tauri::command]
+pub async fn resolve_conflict(app: AppHandle, repo: String, path: String, content: String) -> GitResult<()> {
+    let label = format!("git add {path}  (resolved)");
+    mutate(app, repo, label, move |p| conflicts::resolve_conflict(&p, &path, &content)).await
+}
+
+#[tauri::command]
+pub async fn accept_side(app: AppHandle, repo: String, paths: Vec<String>, side: String) -> GitResult<()> {
+    let label = format!("git checkout --{side} {}", paths.join(" "));
+    mutate(app, repo, label, move |p| conflicts::accept_side(&p, &paths, &side)).await
+}
+
+// ---------- phase 2: stash ----------
+
+#[tauri::command]
+pub async fn stash_list(repo: String) -> GitResult<Vec<stash::StashEntry>> {
+    blocking(move || stash::stash_list(&PathBuf::from(repo))).await
+}
+
+#[tauri::command]
+pub async fn stash_save(app: AppHandle, repo: String, message: Option<String>, include_untracked: bool) -> GitResult<()> {
+    let label = format!("git stash push{}", if include_untracked { " --include-untracked" } else { "" });
+    mutate(app, repo, label, move |p| stash::stash_save(&p, message.as_deref(), include_untracked)).await
+}
+
+#[tauri::command]
+pub async fn stash_apply(app: AppHandle, repo: String, reference: String, pop: bool) -> GitResult<String> {
+    let label = format!("git stash {} {reference}", if pop { "pop" } else { "apply" });
+    mutate_out(app, repo, label, move |p| stash::stash_apply(&p, &reference, pop)).await
+}
+
+#[tauri::command]
+pub async fn stash_drop(app: AppHandle, repo: String, reference: String) -> GitResult<()> {
+    let label = format!("git stash drop {reference}");
+    mutate(app, repo, label, move |p| stash::stash_drop(&p, &reference)).await
+}
+
+#[tauri::command]
+pub async fn stash_clear(app: AppHandle, repo: String) -> GitResult<()> {
+    mutate(app, repo, "git stash clear".into(), move |p| stash::stash_clear(&p)).await
+}
+
+#[tauri::command]
+pub async fn stash_files(repo: String, hash: String) -> GitResult<Vec<stash::StashFile>> {
+    blocking(move || stash::stash_files(&PathBuf::from(repo), &hash)).await
+}
+
+// ---------- phase 2: tags ----------
+
+#[tauri::command]
+pub async fn list_tags(repo: String) -> GitResult<Vec<tags::TagInfo>> {
+    blocking(move || tags::list_tags(&PathBuf::from(repo))).await
+}
+
+#[tauri::command]
+pub async fn create_tag(app: AppHandle, repo: String, name: String, target: String, message: Option<String>) -> GitResult<()> {
+    let label = format!("git tag {}{name} {target}", if message.is_some() { "-a " } else { "" });
+    mutate(app, repo, label, move |p| tags::create_tag(&p, &name, &target, message.as_deref())).await
+}
+
+#[tauri::command]
+pub async fn delete_tag(app: AppHandle, repo: String, name: String) -> GitResult<()> {
+    let label = format!("git tag -d {name}");
+    mutate(app, repo, label, move |p| tags::delete_tag(&p, &name)).await
+}
+
+#[tauri::command]
+pub async fn push_tag(app: AppHandle, repo: String, remote_name: String, name: String) -> GitResult<()> {
+    let label = format!("git push {remote_name} refs/tags/{name}");
+    remote_op(app, repo, "push", label, move |p, cb| tags::push_tag(&p, &remote_name, &name, cb)).await
+}
+
+// ---------- phase 2: annotate ----------
+
+#[tauri::command]
+pub async fn blame(repo: String, path: String) -> GitResult<Vec<blame::BlameLine>> {
+    blocking(move || blame::blame(&PathBuf::from(repo), &path)).await
+}

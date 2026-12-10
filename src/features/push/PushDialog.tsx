@@ -40,7 +40,7 @@ export function PushDialog() {
     setBusy(true);
     close();
     const setUpstream = !upstream;
-    await attempt("Push failed", () => api.push(repo, branch, remote, setUpstream, force), `Pushed ${commits?.length ?? 0} commit${commits?.length === 1 ? "" : "s"} to ${remote}/${branch}`);
+    await attempt("Push failed", () => api.push(repo, branch, remote, setUpstream, force, false), `Pushed ${commits?.length ?? 0} commit${commits?.length === 1 ? "" : "s"} to ${remote}/${branch}`);
     setBusy(false);
   };
 
