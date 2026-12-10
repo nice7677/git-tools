@@ -1,0 +1,139 @@
+use crate::error::{GitError, GitResult};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::OnceLock;
+use std::sync::mpsc;
+
+static GIT_PATH: OnceLock<PathBuf> = OnceLock::new();
+
+/// Locate the git executable: PATH first, then well-known OS locations.
+pub fn git_binary() -> PathBuf {
+    GIT_PATH
+        .get_or_init(|| {
+            let exe = if cfg!(windows) { "git.exe" } else { "git" };
+            if let Some(paths) = std::env::var_os("PATH") {
+                for dir in std::env::split_paths(&paths) {
+                    let p = dir.join(exe);
+                    if p.is_file() {
+                        return p;
+                    }
+                }
+            }
+            let candidates: &[&str] = if cfg!(windows) {
+                &[r"C:\Program Files\Git\cmd\git.exe", r"C:\Program Files (x86)\Git\cmd\git.exe"]
+            } else {
+                &["/usr/bin/git", "/usr/local/bin/git", "/opt/homebrew/bin/git"]
+            };
+            candidates
+                .iter()
+                .map(PathBuf::from)
+                .find(|p| p.is_file())
+                .unwrap_or_else(|| PathBuf::from(exe))
+        })
+        .clone()
+}
+
+/// A `git` Command preconfigured for non-interactive, parse-stable use in `repo`.
+pub fn command(repo: &Path) -> Command {
+    let mut c = Command::new(git_binary());
+    c.current_dir(repo)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .env("LC_ALL", "C")
+        .env("LANG", "C")
+        .args(["-c", "core.quotepath=false", "-c", "color.ui=false"])
+        .stdin(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    c
+}
+
+fn fail(args: &[&str], code: Option<i32>, stderr: &[u8]) -> GitError {
+    GitError::Command {
+        args: args.join(" "),
+        code: code.unwrap_or(-1),
+        stderr: String::from_utf8_lossy(stderr).to_string(),
+    }
+}
+
+/// Run git and return raw stdout bytes; non-zero exit is an error carrying stderr.
+pub fn run_bytes(repo: &Path, args: &[&str]) -> GitResult<Vec<u8>> {
+    let out = command(repo)
+        .args(args)
+        .output()
+        .map_err(|e| GitError::Io(format!("failed to start git: {e}")))?;
+    if !out.status.success() {
+        return Err(fail(args, out.status.code(), &out.stderr));
+    }
+    Ok(out.stdout)
+}
+
+/// Run git and return stdout as (lossy) UTF-8.
+pub fn run(repo: &Path, args: &[&str]) -> GitResult<String> {
+    run_bytes(repo, args).map(|b| String::from_utf8_lossy(&b).into_owned())
+}
+
+/// Run git, delivering each stdout/stderr line (split on `\n` or `\r`) to `on_line(line, is_stderr)`.
+pub fn run_streaming(repo: &Path, args: &[&str], mut on_line: impl FnMut(&str, bool)) -> GitResult<()> {
+    let mut child = command(repo)
+        .args(args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| GitError::Io(format!("failed to start git: {e}")))?;
+    let (tx, rx) = mpsc::channel::<(String, bool)>();
+    let spawn_reader = |mut r: Box<dyn Read + Send>, is_err: bool, tx: mpsc::Sender<(String, bool)>| {
+        std::thread::spawn(move || {
+            let mut buf = [0u8; 4096];
+            let mut acc: Vec<u8> = Vec::new();
+            loop {
+                let n = match r.read(&mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => n,
+                };
+                for &b in &buf[..n] {
+                    if b == b'\n' || b == b'\r' {
+                        if !acc.is_empty() {
+                            let _ = tx.send((String::from_utf8_lossy(&acc).into_owned(), is_err));
+                            acc.clear();
+                        }
+                    } else {
+                        acc.push(b);
+                    }
+                }
+            }
+            if !acc.is_empty() {
+                let _ = tx.send((String::from_utf8_lossy(&acc).into_owned(), is_err));
+            }
+        })
+    };
+    let h1 = spawn_reader(Box::new(child.stdout.take().unwrap()), false, tx.clone());
+    let h2 = spawn_reader(Box::new(child.stderr.take().unwrap()), true, tx);
+    let mut stderr_tail: Vec<String> = Vec::new();
+    for (line, is_err) in rx {
+        if is_err {
+            stderr_tail.push(line.clone());
+            if stderr_tail.len() > 50 {
+                stderr_tail.remove(0);
+            }
+        }
+        on_line(&line, is_err);
+    }
+    let _ = h1.join();
+    let _ = h2.join();
+    let status = child.wait()?;
+    if !status.success() {
+        // drop progress noise so the error message is the meaningful part
+        let msg: Vec<&String> = stderr_tail
+            .iter()
+            .filter(|l| !l.contains("Counting objects") && !l.contains("Compressing objects") && !l.contains("Writing objects") && !l.contains("Receiving objects") && !l.contains("Resolving deltas") && !l.contains("Enumerating objects") && !l.starts_with("remote: "))
+            .collect();
+        let joined = msg.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n");
+        return Err(fail(args, status.code(), joined.as_bytes()));
+    }
+    Ok(())
+}
