@@ -51,6 +51,7 @@ export function LogPanel() {
   const branches = useStore((s) => s.branches);
   const head = useStore((s) => s.head);
   const op = useStore((s) => s.op);
+  const logSelect = useStore((s) => s.logSelect);
   const { showMenu, notify } = useStore.getState();
 
   const [search, setSearch] = useState("");
@@ -127,6 +128,18 @@ export function LogPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
   const [pendingSelect, setPendingSelect] = useState<number | null>(null);
+
+  // Annotate → "show this commit in the log"
+  useEffect(() => {
+    if (!logSelect) return;
+    api.logFind(repo, logSelect.hash).then((idx) => {
+      if (idx === null || idx === undefined) { notify("info", "Commit not in the current log view", "Clear the log filters and try again."); return; }
+      virt.scrollToIndex(idx, { align: "center" });
+      ensurePage(Math.floor(idx / PAGE));
+      setPendingSelect(idx);
+    }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [logSelect?.n]);
 
   const row = (i: number): { c?: CommitInfo; g?: GraphRow } => {
     const p = pages.current.get(Math.floor(i / PAGE));

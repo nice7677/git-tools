@@ -8,6 +8,18 @@ import EditorWorker from "monaco-editor/editor/editor.worker?worker";
 };
 loader.config({ monaco });
 
+// This is a Git tool, not an IDE: turn off language services (they need workers we don't bundle
+// and would flag "errors" in files shown without project context). Syntax highlighting stays.
+{
+  const m = monaco as unknown as Record<string, Record<string, { setModeConfiguration?: (c: object) => void } | undefined> | undefined>;
+  const defaults = [
+    m.typescript?.typescriptDefaults, m.typescript?.javascriptDefaults,
+    m.json?.jsonDefaults, m.css?.cssDefaults, m.css?.scssDefaults, m.css?.lessDefaults,
+    m.html?.htmlDefaults, m.html?.handlebarDefaults, m.html?.razorDefaults,
+  ];
+  for (const d of defaults) d?.setModeConfiguration?.({});
+}
+
 monaco.editor.defineTheme("intellij-dark", {
   base: "vs-dark",
   inherit: true,

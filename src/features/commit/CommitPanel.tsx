@@ -4,7 +4,8 @@ import type { FileChange } from "../../api/types";
 import { Icon } from "../../components/Icon";
 import { Splitter } from "../../components/Splitter";
 import { attempt, confirmDialog, modKey, useStore } from "../../store";
-import { localDiff } from "../diff/requests";
+import { annotateRequest, localDiff } from "../diff/requests";
+import { StashPanel } from "../stash/StashPanel";
 import { buildTree } from "./buildTree";
 import { ChangesTree } from "./ChangesTree";
 import { nextChecked } from "./checkState";
@@ -16,6 +17,8 @@ export function CommitPanel() {
   const head = useStore((s) => s.head);
   const commitFocus = useStore((s) => s.commitFocus);
   const op = useStore((s) => s.op);
+  const leftTab = useStore((s) => s.leftTab);
+  const setLeftTab = useStore((s) => s.setLeftTab);
   const { openDiff, showMenu, refresh, notify, setPushOpen } = useStore.getState();
 
   const [checked, setChecked] = useState<Set<string>>(new Set());
@@ -107,10 +110,14 @@ export function CommitPanel() {
     showMenu(e.clientX, e.clientY, [
       ...(conflicted.length ? [{ label: "Resolve Conflicts…", onClick: () => useStore.getState().setConflictsOpen(true) }, { separator: true }] : []),
       { label: "Show Diff", shortcut: `${modKey}D`, disabled: items.length !== 1, onClick: () => openDiff(localDiff(items[0], hasCommits)) },
+      { label: "Annotate with Git Blame", disabled: items.length !== 1 || !hasCommits || items[0].kind === "Unversioned" || items[0].kind === "Added" || items[0].kind === "Deleted",
+        onClick: () => openDiff(annotateRequest(items[0].path)) },
       { separator: true },
       { label: "Rollback…", shortcut: `${modKey}⌥Z`.replace("Ctrl+⌥", "Ctrl+Alt+"), disabled: !tracked.length, onClick: () => rollback(tracked) },
       { label: "Add to VCS", disabled: !unversioned.length, onClick: () => attempt("Add failed", () => api.addToVcs(repo, unversioned.map((c) => c.path))) },
       { label: "Delete…", danger: true, disabled: !unversioned.length, onClick: () => deleteFiles(unversioned) },
+      { separator: true },
+      { label: "Stash Changes…", disabled: !hasCommits, onClick: () => useStore.getState().setStashOpen(true) },
       { separator: true },
       { label: "Copy Path", disabled: !items.length, onClick: () => navigator.clipboard.writeText(items.map((c) => c.path).join("\n")) },
       { label: "Refresh", onClick: () => refresh() },
@@ -126,14 +133,20 @@ export function CommitPanel() {
         if (mod && e.key.toLowerCase() === "d" && selection.length === 1) { e.preventDefault(); openDiff(localDiff(selection[0], hasCommits)); }
         if (mod && e.altKey && e.key.toLowerCase() === "z") { e.preventDefault(); rollback(selection); }
       }}>
-      <div className="panel-header">
-        <span style={{ flex: 1 }}>Commit</span>
+      <div className="panel-header" style={{ gap: 8 }}>
+        <div className="tabs" style={{ flex: 1 }}>
+          <div className={"tab" + (leftTab === "commit" ? " active" : "")} onClick={() => setLeftTab("commit")}>Commit</div>
+          <div className={"tab" + (leftTab === "stash" ? " active" : "")} onClick={() => setLeftTab("stash")}>Stash</div>
+        </div>
+        {leftTab === "commit" && <>
         <button className="icon-btn" title="Refresh" onClick={() => refresh()}><Icon name="refresh" /></button>
         <button className="icon-btn" title="Rollback…" disabled={!selection.some((c) => c.kind !== "Unversioned")} onClick={() => rollback(selection)}><Icon name="rollback" /></button>
         <button className="icon-btn" title={`Show Diff (${modKey}D)`} disabled={selection.length !== 1} onClick={() => openDiff(localDiff(selection[0], hasCommits))}><Icon name="diff" /></button>
         <button className="icon-btn" title="Expand All" onClick={() => setExpandSignal((s) => ({ expand: true, n: s.n + 1 }))}><Icon name="expandAll" /></button>
         <button className="icon-btn" title="Collapse All" onClick={() => setExpandSignal((s) => ({ expand: false, n: s.n + 1 }))}><Icon name="collapseAll" /></button>
+        </>}
       </div>
+      {leftTab === "stash" ? <StashPanel /> : <>
       <OpBanner />
       <ChangesTree nodes={tree} checked={checked} onCheck={onCheck}
         onOpen={(c) => (c.kind === "Conflicted" ? useStore.getState().setConflictsOpen(true) : openDiff(localDiff(c, hasCommits)))}
@@ -155,6 +168,7 @@ export function CommitPanel() {
           <button className="btn" disabled={busy} onClick={() => doCommit(true)}>{amend ? "Amend Commit and Push…" : "Commit and Push…"}</button>
         </div>
       </div>
+      </>}
     </div>
   );
 }

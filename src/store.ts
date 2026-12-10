@@ -31,6 +31,9 @@ interface AppState {
   conflictsOpen: boolean;
   mergeFile: string | null;
   tagDialog: { target: string; label: string } | null;
+  /** ask the log to select a commit (from Annotate) */
+  logSelect: { hash: string; n: number } | null;
+  leftTab: "commit" | "stash";
   updateOpen: boolean;
   stashOpen: boolean;
   /** bumps on any repository change (working-tree diffs reload) */
@@ -73,6 +76,8 @@ interface AppState {
   setConflictsOpen(v: boolean): void;
   setMergeFile(path: string | null): void;
   setTagDialog(v: { target: string; label: string } | null): void;
+  selectInLog(hash: string): void;
+  setLeftTab(t: "commit" | "stash"): void;
   setUpdateOpen(v: boolean): void;
   setStashOpen(v: boolean): void;
   setBranchesOpen(v: { x: number; y: number } | null): void;
@@ -88,6 +93,8 @@ export const useStore = create<AppState>((set, get) => ({
   conflictsOpen: false,
   mergeFile: null,
   tagDialog: null,
+  logSelect: null,
+  leftTab: "commit",
   updateOpen: false,
   stashOpen: false,
   version: 0,
@@ -131,7 +138,7 @@ export const useStore = create<AppState>((set, get) => ({
   setBottomTool(t, tab) { set({ bottomTool: t, ...(tab ? { bottomTab: tab } : {}) }); },
   openDiff(d) {
     const diffs = get().diffs;
-    const i = diffs.findIndex((x) => x.path === d.path && x.leftRev === d.leftRev && x.rightRev === d.rightRev);
+    const i = diffs.findIndex((x) => x.path === d.path && x.leftRev === d.leftRev && x.rightRev === d.rightRev && !!x.annotate === !!d.annotate);
     if (i >= 0) set({ activeDiff: i });
     else set({ diffs: [...diffs, d], activeDiff: diffs.length });
   },
@@ -161,6 +168,8 @@ export const useStore = create<AppState>((set, get) => ({
   setConflictsOpen(v) { set({ conflictsOpen: v }); },
   setMergeFile(path) { set({ mergeFile: path }); },
   setTagDialog(v) { set({ tagDialog: v }); },
+  selectInLog(hash) { set({ logSelect: { hash, n: (get().logSelect?.n ?? 0) + 1 }, bottomTool: "git", bottomTab: "log" }); },
+  setLeftTab(t) { set({ leftTab: t, leftTool: "commit" }); },
   setUpdateOpen(v) { set({ updateOpen: v }); },
   setStashOpen(v) { set({ stashOpen: v }); },
   setBranchesOpen(v) { set({ branchesOpen: v }); },

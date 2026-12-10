@@ -66,3 +66,10 @@ input:focus, textarea:focus, select:focus { border-color: var(--accent); box-sha
 .merge-gutter-resolved { background: #5fb865; width: 3px !important; margin-left: 3px; }
 .merge-empty-conflict { box-shadow: inset 0 2px 0 #d5756c; }
 .merge-empty-resolved { box-shadow: inset 0 2px 0 #5fb865; }
+.annot-0, .annot-1, .annot-2, .annot-3, .annot-4, .annot-new { width: 4px !important; margin-left: 2px; }
+.annot-0 { background: rgba(108, 159, 224, .15); }
+.annot-1 { background: rgba(108, 159, 224, .3); }
+.annot-2 { background: rgba(108, 159, 224, .5); }
+.annot-3 { background: rgba(108, 159, 224, .7); }
+.annot-4 { background: rgba(108, 159, 224, .95); }
+.annot-new { background: var(--added); }

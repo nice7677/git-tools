@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api, errText } from "../../api/git";
 import { Modal } from "../../components/Dialog";
 import { Icon } from "../../components/Icon";
@@ -9,13 +9,17 @@ export function ConflictsDialog() {
   const open = useStore((s) => s.conflictsOpen);
   const repo = useStore((s) => s.repo);
   const op = useStore((s) => s.op);
-  const files = useStore((s) => s.changes.filter((c) => c.kind === "Conflicted").map((c) => c.path));
+  const merging = useStore((s) => s.mergeFile !== null);
+  const changes = useStore((s) => s.changes);
+  // derive outside the selector: a selector returning a fresh array re-renders forever
+  const files = useMemo(() => changes.filter((c) => c.kind === "Conflicted").map((c) => c.path), [changes]);
   const { setConflictsOpen, setMergeFile, notify, refresh } = useStore.getState();
   const [sel, setSel] = useState<Set<string>>(new Set());
 
   useEffect(() => { if (open) setSel(new Set(files.slice(0, 1))); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [open]);
   useEffect(() => { if (open && files.length === 0) { setConflictsOpen(false); notify("success", "All conflicts resolved"); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [open, files.length]);
-  if (!open || !repo) return null;
+  // the merge window takes over while it is open; this dialog comes back when it closes
+  if (!open || !repo || merging) return null;
   const labels = sideLabels(op);
   const selected = files.filter((f) => sel.has(f));
 

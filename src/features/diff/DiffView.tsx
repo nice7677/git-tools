@@ -6,6 +6,7 @@ import type { DiffRequest, FileContent } from "../../api/types";
 import { Icon } from "../../components/Icon";
 import { useStore } from "../../store";
 import { languageForPath } from "./monacoSetup";
+import { annotateRequest } from "./requests";
 
 type Loaded = { left: FileContent; right: FileContent } | { error: string } | null;
 
@@ -103,6 +104,9 @@ export function DiffView({ req }: { req: DiffRequest }) {
           {count === 0 ? (loaded ? "No differences" : "") : cur > 0 ? `${cur} of ${count} differences` : `${count} difference${count === 1 ? "" : "s"}`}
         </span>
         <span className="muted ellipsis" style={{ marginLeft: "auto" }} title={req.path}>{req.path}</span>
+        {req.rightRev === null && loaded?.right.type === "Text" && req.leftRev !== null && (
+          <button className="btn" style={{ height: 24, marginLeft: 8 }} onClick={() => useStore.getState().openDiff(annotateRequest(req.path))}>Annotate</button>
+        )}
       </div>
       {sideBySide && loaded && (
         <div style={{ display: "flex", height: 26, alignItems: "center", fontSize: 12, borderBottom: "1px solid var(--border)", flexShrink: 0 }} className="muted">

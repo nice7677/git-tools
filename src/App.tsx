@@ -16,9 +16,11 @@ import { ConflictsDialog } from "./features/merge/ConflictsDialog";
 import { MergeWindow } from "./features/merge/MergeWindow";
 import { UpdateDialog } from "./features/branches/UpdateDialog";
 import { TagDialog } from "./features/branches/TagDialog";
+import { StashDialog } from "./features/stash/StashDialog";
 import { openProject, WelcomeScreen } from "./features/welcome/WelcomeScreen";
 import { api } from "./api/git";
 import { useShortcuts } from "./shortcuts";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { isMac, useStore } from "./store";
 
 function useBackendEvents() {
@@ -71,18 +73,19 @@ export default function App() {
           stripe={<ToolStripe
             top={[{ id: "commit", icon: "commit", title: `Commit (${alt}0)`, active: leftTool === "commit", onClick: () => setLeftTool(leftTool ? null : "commit") }]}
             bottom={[{ id: "git", icon: "branch", title: `Git (${alt}9)`, active: bottomTool === "git", onClick: () => setBottomTool(bottomTool ? null : "git") }]} />}
-          left={leftTool === "commit" ? <CommitPanel /> : null}
-          main={<DiffTabs />}
-          bottom={bottomTool ? <GitToolWindow /> : null}
+          left={leftTool === "commit" ? <ErrorBoundary label="Commit"><CommitPanel /></ErrorBoundary> : null}
+          main={<ErrorBoundary label="Editor"><DiffTabs /></ErrorBoundary>}
+          bottom={bottomTool ? <ErrorBoundary label="Git"><GitToolWindow /></ErrorBoundary> : null}
           status={<StatusBar />}
         />
       )}
-      {repo && <BranchesPopup />}
-      {repo && <PushDialog />}
-      {repo && <ConflictsDialog />}
-      {repo && <MergeWindow />}
-      {repo && <UpdateDialog />}
-      {repo && <TagDialog />}
+      {repo && <ErrorBoundary label="BranchesPopup"><BranchesPopup /></ErrorBoundary>}
+      {repo && <ErrorBoundary label="PushDialog"><PushDialog /></ErrorBoundary>}
+      {repo && <ErrorBoundary label="ConflictsDialog"><ConflictsDialog /></ErrorBoundary>}
+      {repo && <ErrorBoundary label="MergeWindow"><MergeWindow /></ErrorBoundary>}
+      {repo && <ErrorBoundary label="UpdateDialog"><UpdateDialog /></ErrorBoundary>}
+      {repo && <ErrorBoundary label="TagDialog"><TagDialog /></ErrorBoundary>}
+      {repo && <ErrorBoundary label="StashDialog"><StashDialog /></ErrorBoundary>}
       <ContextMenu />
       <DialogHost />
       <Notifications />

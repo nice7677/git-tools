@@ -19,7 +19,7 @@ export interface HeadInfo {
 }
 export interface RecentProject { path: string; name: string; openedAt: number }
 /** leftRev/rightRev: git revision; rightRev null = working tree; leftRev null = empty (no base) */
-export interface DiffRequest { title: string; path: string; leftPath?: string; leftRev: string | null; rightRev: string | null }
+export interface DiffRequest { title: string; path: string; leftPath?: string; leftRev: string | null; rightRev: string | null; annotate?: boolean }
 
 export type OpKind = "Merge" | "Rebase" | "CherryPick" | "Revert";
 export interface OpState { kind: OpKind; headLabel: string; otherLabel: string }

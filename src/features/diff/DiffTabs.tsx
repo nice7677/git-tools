@@ -1,6 +1,7 @@
 import { Icon } from "../../components/Icon";
 import { isMac, modKey, useStore } from "../../store";
 import { DiffView } from "./DiffView";
+import { AnnotateView } from "../annotate/AnnotateView";
 
 function EmptyEditor() {
   const alt = isMac ? "⌘" : "Alt+";
@@ -30,11 +31,11 @@ export function DiffTabs() {
     <div style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0 }}>
       <div style={{ display: "flex", height: 34, background: "var(--bg)", borderBottom: "1px solid var(--border)", overflowX: "auto", flexShrink: 0 }}>
         {diffs.map((d, i) => (
-          <div key={`${d.path}|${d.leftRev}|${d.rightRev}`} title={d.path}
+          <div key={`${d.path}|${d.leftRev}|${d.rightRev}|${d.annotate ? 1 : 0}`} title={d.path}
             onMouseDown={(e) => { if (e.button === 1) { e.preventDefault(); closeDiff(i); } else setActiveDiff(i); }}
             style={{ display: "flex", alignItems: "center", gap: 6, padding: "0 6px 0 12px", cursor: "pointer", whiteSpace: "nowrap",
               borderBottom: i === active ? "2px solid var(--accent)" : "2px solid transparent", color: i === active ? "var(--text)" : "var(--text-muted)" }}>
-            <Icon name="diff" size={14} />
+            <Icon name={d.annotate ? "log" : "diff"} size={14} />
             <span>{d.title}</span>
             <button className="icon-btn" style={{ height: 18, minWidth: 18, padding: 0 }} onMouseDown={(e) => e.stopPropagation()} onClick={() => closeDiff(i)}>
               <Icon name="close" size={12} />
@@ -42,7 +43,9 @@ export function DiffTabs() {
           </div>
         ))}
       </div>
-      {active >= 0 && diffs[active] && <DiffView key={`${diffs[active].path}|${diffs[active].leftRev}|${diffs[active].rightRev}`} req={diffs[active]} />}
+      {active >= 0 && diffs[active] && (diffs[active].annotate
+        ? <AnnotateView key={`annotate|${diffs[active].path}`} path={diffs[active].path} />
+        : <DiffView key={`${diffs[active].path}|${diffs[active].leftRev}|${diffs[active].rightRev}`} req={diffs[active]} />)}
     </div>
   );
 }
