@@ -4,7 +4,7 @@ use super::types::{ChangeKind, CommitInfo, FileChange, LogFilter, RefKind, RefLa
 use crate::error::{GitError, GitResult};
 use std::path::Path;
 
-const FORMAT: &str = "--format=%H%x1f%h%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%D%x1f%s%x1f%b%x1e";
+pub const FORMAT: &str = "--format=%H%x1f%h%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%D%x1f%s%x1f%b%x1e";
 
 /// Load the whole (filtered) history in topological order.
 pub fn load_log(repo: &Path, filter: &LogFilter) -> GitResult<Vec<CommitInfo>> {
