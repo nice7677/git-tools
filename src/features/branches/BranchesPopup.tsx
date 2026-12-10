@@ -7,6 +7,7 @@ import { api } from "../../api/git";
 import type { TagInfo } from "../../api/types";
 import { checkoutBranch, checkoutTag, deleteBranch, deleteTag, fetchAll, mergeIntoCurrent, newBranch, pushTag, rebaseOnto, renameBranch, updateProject } from "./actions";
 import { filterBranches } from "./filterBranches";
+import { ext, extraItems } from "../../extensions";
 
 function tagItems(t: TagInfo, current: string | null, close: () => void): MenuItem[] {
   const run = (f: () => void) => () => { close(); f(); };
@@ -30,6 +31,7 @@ function itemsFor(b: BranchInfo, current: string | null, close: () => void): Men
       { label: "Update", onClick: run(() => updateProject()) },
       { separator: true },
       { label: "Rename…", onClick: run(() => renameBranch(b)) },
+      ...extraItems(ext.branchMenu, b, current, close),
     ];
   }
   const items: MenuItem[] = [
@@ -42,7 +44,7 @@ function itemsFor(b: BranchInfo, current: string | null, close: () => void): Men
   if (!b.isRemote) {
     items.push({ separator: true }, { label: "Rename…", onClick: run(() => renameBranch(b)) }, { label: "Delete", danger: true, onClick: run(() => deleteBranch(b)) });
   }
-  return items;
+  return [...items, ...extraItems(ext.branchMenu, b, current, close)];
 }
 
 export function BranchesPopup() {

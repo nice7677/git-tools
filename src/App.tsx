@@ -21,6 +21,7 @@ import { openProject, WelcomeScreen } from "./features/welcome/WelcomeScreen";
 import { api } from "./api/git";
 import { useShortcuts } from "./shortcuts";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { ext } from "./extensions";
 import { isMac, useStore } from "./store";
 
 function useBackendEvents() {
@@ -86,6 +87,7 @@ export default function App() {
       {repo && <ErrorBoundary label="UpdateDialog"><UpdateDialog /></ErrorBoundary>}
       {repo && <ErrorBoundary label="TagDialog"><TagDialog /></ErrorBoundary>}
       {repo && <ErrorBoundary label="StashDialog"><StashDialog /></ErrorBoundary>}
+      {repo && ext.overlays.map((O, i) => <ErrorBoundary key={i} label="Dialog"><O /></ErrorBoundary>)}
       <ContextMenu />
       <DialogHost />
       <Notifications />

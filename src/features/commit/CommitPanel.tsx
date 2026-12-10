@@ -10,6 +10,7 @@ import { buildTree } from "./buildTree";
 import { ChangesTree } from "./ChangesTree";
 import { nextChecked } from "./checkState";
 import { OpBanner } from "../merge/OpBanner";
+import { ext, extraItems } from "../../extensions";
 
 export function CommitPanel() {
   const repo = useStore((s) => s.repo)!;
@@ -121,6 +122,7 @@ export function CommitPanel() {
       { separator: true },
       { label: "Copy Path", disabled: !items.length, onClick: () => navigator.clipboard.writeText(items.map((c) => c.path).join("\n")) },
       { label: "Refresh", onClick: () => refresh() },
+      ...extraItems(ext.localFileMenu, items),
     ]);
   };
 

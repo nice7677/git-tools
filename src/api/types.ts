@@ -19,7 +19,13 @@ export interface HeadInfo {
 }
 export interface RecentProject { path: string; name: string; openedAt: number }
 /** leftRev/rightRev: git revision; rightRev null = working tree; leftRev null = empty (no base) */
-export interface DiffRequest { title: string; path: string; leftPath?: string; leftRev: string | null; rightRev: string | null; annotate?: boolean }
+export interface DiffRequest {
+  title: string; path: string; leftPath?: string; leftRev: string | null; rightRev: string | null; annotate?: boolean;
+  /** custom editor tab registered in `ext.editorTabs` */
+  kind?: string;
+  /** free-form data for custom tabs */
+  data?: Record<string, string>;
+}
 
 export type OpKind = "Merge" | "Rebase" | "CherryPick" | "Revert";
 export interface OpState { kind: OpKind; headLabel: string; otherLabel: string }

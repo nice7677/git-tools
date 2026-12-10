@@ -138,7 +138,7 @@ export const useStore = create<AppState>((set, get) => ({
   setBottomTool(t, tab) { set({ bottomTool: t, ...(tab ? { bottomTab: tab } : {}) }); },
   openDiff(d) {
     const diffs = get().diffs;
-    const i = diffs.findIndex((x) => x.path === d.path && x.leftRev === d.leftRev && x.rightRev === d.rightRev && !!x.annotate === !!d.annotate);
+    const i = diffs.findIndex((x) => x.path === d.path && x.leftRev === d.leftRev && x.rightRev === d.rightRev && !!x.annotate === !!d.annotate && x.kind === d.kind && JSON.stringify(x.data ?? null) === JSON.stringify(d.data ?? null));
     if (i >= 0) set({ activeDiff: i });
     else set({ diffs: [...diffs, d], activeDiff: diffs.length });
   },

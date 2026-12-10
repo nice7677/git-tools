@@ -11,6 +11,7 @@ import { formatDate, looksLikeHash } from "./format";
 import { GraphCell, graphWidth, ROW_H } from "./GraphCell";
 import { RefBadge } from "./RefBadge";
 import { cherryPick, revertCommit } from "../branches/actions";
+import { ext, extraItems } from "../../extensions";
 
 const PAGE = 200;
 type ResetMode = "soft" | "mixed" | "hard" | "keep";
@@ -215,6 +216,7 @@ export function LogPanel() {
       { label: "Revert Commit", disabled: !!op, onClick: () => revertCommit(c.hash, c.subject) },
       { separator: true },
       { label: "New Tag…", onClick: () => useStore.getState().setTagDialog({ target: c.hash, label: c.shortHash }) },
+      ...extraItems(ext.logCommitMenu, c),
     ]);
   };
 

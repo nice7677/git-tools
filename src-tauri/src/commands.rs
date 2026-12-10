@@ -1,3 +1,7 @@
+//! Tauri commands. Feature modules (`commands_*.rs`) reuse the `pub(crate)` helpers here:
+//! `blocking` (read-only work), `mutate`/`mutate_out` (changes: console line + repo-changed event),
+//! `remote_op` (streamed network operations).
+
 use crate::error::{GitError, GitResult};
 use crate::git::{self, blame, conflicts, ops, stash, tags, branches, commit as gcommit, content, graph, log, remote, status as gstatus, types::*};
 use crate::recent::{self, RecentProject};
@@ -20,24 +24,24 @@ struct OpEvent { repo: String, op: String, running: bool }
 #[derive(Clone, Serialize)]
 struct RepoEvent { repo: String, refs: bool }
 
-async fn blocking<T: Send + 'static>(f: impl FnOnce() -> GitResult<T> + Send + 'static) -> GitResult<T> {
+pub(crate) async fn blocking<T: Send + 'static>(f: impl FnOnce() -> GitResult<T> + Send + 'static) -> GitResult<T> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| GitError::Other(e.to_string()))?
 }
 
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
 }
 
-fn console(app: &AppHandle, repo: &str, line: &str, is_error: bool) {
+pub(crate) fn console(app: &AppHandle, repo: &str, line: &str, is_error: bool) {
     let _ = app.emit("git-console", ConsoleLine { repo: repo.into(), line: line.into(), is_error });
 }
 
-fn changed(app: &AppHandle, repo: &str, refs: bool) {
+pub(crate) fn changed(app: &AppHandle, repo: &str, refs: bool) {
     let _ = app.emit("repo-changed", RepoEvent { repo: repo.into(), refs });
 }
 
 /// Run a mutating operation: log the command to the console, report errors there too, then signal a refresh.
-async fn mutate<T: Send + 'static>(app: AppHandle, repo: String, label: String, f: impl FnOnce(PathBuf) -> GitResult<T> + Send + 'static) -> GitResult<T> {
+pub(crate) async fn mutate<T: Send + 'static>(app: AppHandle, repo: String, label: String, f: impl FnOnce(PathBuf) -> GitResult<T> + Send + 'static) -> GitResult<T> {
     console(&app, &repo, &label, false);
     let p = PathBuf::from(&repo);
     let res = blocking(move || f(p)).await;
@@ -49,7 +53,7 @@ async fn mutate<T: Send + 'static>(app: AppHandle, repo: String, label: String, 
 }
 
 /// Long-running remote operation with streamed output.
-async fn remote_op(app: AppHandle, repo: String, op: &'static str, label: String,
+pub(crate) async fn remote_op(app: AppHandle, repo: String, op: &'static str, label: String,
                    f: impl FnOnce(PathBuf, &mut dyn FnMut(&str, bool)) -> GitResult<()> + Send + 'static) -> GitResult<()> {
     let _ = app.emit("git-op", OpEvent { repo: repo.clone(), op: op.into(), running: true });
     console(&app, &repo, &label, false);

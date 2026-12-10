@@ -7,6 +7,7 @@ import { ChangesTree } from "../commit/ChangesTree";
 import { commitDiff } from "../diff/requests";
 import { formatFullDate } from "./format";
 import { RefBadge } from "./RefBadge";
+import { ext, extraItems } from "../../extensions";
 
 export function CommitDetails({ commit }: { commit: CommitInfo | null }) {
   const repo = useStore((s) => s.repo)!;
@@ -40,6 +41,7 @@ export function CommitDetails({ commit }: { commit: CommitInfo | null }) {
                 useStore.getState().showMenu(e.clientX, e.clientY, [
                   { label: "Show Diff", disabled: items.length !== 1, onClick: () => openDiff(commitDiff(items[0], commit.hash, parent)) },
                   { label: "Copy Path", onClick: () => navigator.clipboard.writeText(items.map((c) => c.path).join("\n")) },
+                  ...extraItems(ext.commitFileMenu, items, commit),
                 ]);
               }} />}
       </div>
