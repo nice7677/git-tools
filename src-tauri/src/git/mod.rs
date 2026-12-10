@@ -1,5 +1,6 @@
 pub mod branches;
 pub mod commit;
+pub mod conflicts;
 pub mod content;
 pub mod graph;
 pub mod log;

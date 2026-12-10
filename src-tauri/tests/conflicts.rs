@@ -1,0 +1,79 @@
+mod common;
+use common::TestRepo;
+use git_tools_lib::git::conflicts::*;
+use git_tools_lib::git::status::status;
+
+fn conflicted(r: &TestRepo, path: &str, base: Option<&str>, ours: &str, theirs: &str) {
+    if let Some(b) = base { r.write(path, b); }
+    r.write("keep.txt", "k");
+    r.commit_all("base");
+    r.git(&["checkout", "-q", "-b", "feat"]);
+    r.write(path, theirs);
+    r.commit_all("theirs");
+    r.git(&["checkout", "-q", "main"]);
+    r.write(path, ours);
+    r.commit_all("ours");
+    let _ = std::process::Command::new("git").args(["merge", "feat"]).current_dir(r.path()).output();
+}
+
+#[test]
+fn conflict_versions_modify_modify() {
+    let r = TestRepo::new();
+    conflicted(&r, "한글 파일.txt", Some("a\nb\nc\n"), "a\nOURS\nc\n", "a\nTHEIRS\nc\n");
+    let v = conflict_versions(r.path(), "한글 파일.txt").unwrap();
+    assert_eq!(v.base.as_deref(), Some("a\nb\nc\n"));
+    assert_eq!(v.ours.as_deref(), Some("a\nOURS\nc\n"));
+    assert_eq!(v.theirs.as_deref(), Some("a\nTHEIRS\nc\n"));
+    assert!(v.merged.contains("<<<<<<< Yours\nOURS\n||||||| Base\nb\n=======\nTHEIRS\n>>>>>>> Theirs\n"), "{}", v.merged);
+    assert!(v.merged.starts_with("a\n"));
+}
+
+#[test]
+fn conflict_versions_add_add() {
+    let r = TestRepo::new();
+    conflicted(&r, "new.txt", None, "ours\n", "theirs\n");
+    let v = conflict_versions(r.path(), "new.txt").unwrap();
+    assert_eq!(v.base, None);
+    assert_eq!(v.ours.as_deref(), Some("ours\n"));
+    assert!(v.merged.contains("<<<<<<< Yours"));
+}
+
+#[test]
+fn resolve_conflict_writes_and_stages() {
+    let r = TestRepo::new();
+    conflicted(&r, "f.txt", Some("b\n"), "o\n", "t\n");
+    resolve_conflict(r.path(), "f.txt", "resolved\n").unwrap();
+    assert_eq!(r.read("f.txt"), "resolved\n");
+    let s = status(r.path()).unwrap();
+    assert!(s.iter().all(|c| c.path != "f.txt" || c.kind != git_tools_lib::git::types::ChangeKind::Conflicted), "{s:?}");
+}
+
+#[test]
+fn accept_theirs_resolves() {
+    let r = TestRepo::new();
+    conflicted(&r, "f.txt", Some("b\n"), "o\n", "t\n");
+    accept_side(r.path(), &["f.txt".into()], "theirs").unwrap();
+    assert_eq!(r.read("f.txt"), "t\n");
+    assert!(accept_side(r.path(), &["f.txt".into()], "bogus").is_err());
+}
+
+#[test]
+fn accept_theirs_deletion_stages_delete() {
+    let r = TestRepo::new();
+    r.write("f.txt", "b\n");
+    r.commit_all("base");
+    r.git(&["checkout", "-q", "-b", "feat"]);
+    r.git(&["rm", "-q", "f.txt"]);
+    r.git(&["commit", "-q", "-m", "del"]);
+    r.git(&["checkout", "-q", "main"]);
+    r.write("f.txt", "changed\n");
+    r.commit_all("mod");
+    let _ = std::process::Command::new("git").args(["merge", "feat"]).current_dir(r.path()).output();
+    let v = conflict_versions(r.path(), "f.txt").unwrap();
+    assert_eq!(v.theirs, None);
+    accept_side(r.path(), &["f.txt".into()], "theirs").unwrap();
+    assert!(!r.path().join("f.txt").exists());
+    let s = status(r.path()).unwrap();
+    let f = s.iter().find(|c| c.path == "f.txt").unwrap();
+    assert_eq!(f.kind, git_tools_lib::git::types::ChangeKind::Deleted);
+}
