@@ -475,6 +475,11 @@ pub async fn conflict_versions(repo: String, path: String) -> GitResult<conflict
 }
 
 #[tauri::command]
+pub async fn conflict_sides(repo: String) -> GitResult<Vec<conflicts::ConflictSides>> {
+    blocking(move || conflicts::conflict_sides(&PathBuf::from(repo))).await
+}
+
+#[tauri::command]
 pub async fn resolve_conflict(app: AppHandle, repo: String, path: String, content: String) -> GitResult<()> {
     let label = format!("git add {path}  (resolved)");
     mutate(app, repo, label, move |p| conflicts::resolve_conflict(&p, &path, &content)).await

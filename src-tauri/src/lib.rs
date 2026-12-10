@@ -81,6 +81,7 @@ pub fn run() {
             commands::cherry_pick,
             commands::revert,
             commands::conflict_versions,
+            commands::conflict_sides,
             commands::resolve_conflict,
             commands::accept_side,
             commands::stash_list,

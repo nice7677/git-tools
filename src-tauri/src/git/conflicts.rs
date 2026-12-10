@@ -87,3 +87,34 @@ pub fn accept_side(repo: &Path, paths: &[String], side: &str) -> GitResult<()> {
     }
     Ok(())
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum SideStatus { Modified, Added, Deleted }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConflictSides { pub path: String, pub ours: SideStatus, pub theirs: SideStatus }
+
+/// What each side did to every conflicted file (from the unmerged `XY` code of `git status`).
+pub fn conflict_sides(repo: &Path) -> GitResult<Vec<ConflictSides>> {
+    let raw = runner::run_bytes(repo, &["status", "--porcelain=v2", "-z"])?;
+    let side = |c: u8| match c {
+        b'A' => SideStatus::Added,
+        b'D' => SideStatus::Deleted,
+        _ => SideStatus::Modified,
+    };
+    let mut out = Vec::new();
+    for e in raw.split(|&b| b == 0) {
+        let e = String::from_utf8_lossy(e);
+        if !e.starts_with("u ") {
+            continue;
+        }
+        let f: Vec<&str> = e.splitn(11, ' ').collect();
+        if f.len() < 11 {
+            continue;
+        }
+        let xy = f[1].as_bytes();
+        out.push(ConflictSides { path: f[10].to_string(), ours: side(xy[0]), theirs: side(xy[1]) });
+    }
+    Ok(out)
+}

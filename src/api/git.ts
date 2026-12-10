@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
-  BlameLine, BranchInfo, CommitInfo, ConflictVersions, FileChange, FileContent, HeadInfo, LogFilter, LogPage, OpKind, OpState,
+  BlameLine, BranchInfo, ConflictSides, CommitInfo, ConflictVersions, FileChange, FileContent, HeadInfo, LogFilter, LogPage, OpKind, OpState,
   RecentProject, StashEntry, StashFile, TagInfo,
 } from "./types";
 
@@ -56,6 +56,7 @@ export const api = {
   revert: (repo: string, hash: string) => invoke<string>("revert", { repo, hash }),
 
   conflictVersions: (repo: string, path: string) => invoke<ConflictVersions>("conflict_versions", { repo, path }),
+  conflictSides: (repo: string) => invoke<ConflictSides[]>("conflict_sides", { repo }),
   resolveConflict: (repo: string, path: string, content: string) => invoke<void>("resolve_conflict", { repo, path, content }),
   acceptSide: (repo: string, paths: string[], side: "ours" | "theirs") => invoke<void>("accept_side", { repo, paths, side }),
 

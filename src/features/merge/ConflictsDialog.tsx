@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, errText } from "../../api/git";
+import type { ConflictSides } from "../../api/types";
 import { Modal } from "../../components/Dialog";
 import { Icon } from "../../components/Icon";
 import { confirmDialog, useStore } from "../../store";
@@ -15,6 +16,11 @@ export function ConflictsDialog() {
   const files = useMemo(() => changes.filter((c) => c.kind === "Conflicted").map((c) => c.path), [changes]);
   const { setConflictsOpen, setMergeFile, notify, refresh } = useStore.getState();
   const [sel, setSel] = useState<Set<string>>(new Set());
+  const [sides, setSides] = useState<Record<string, ConflictSides>>({});
+  useEffect(() => {
+    if (!open || !repo) return;
+    api.conflictSides(repo).then((l) => setSides(Object.fromEntries(l.map((c) => [c.path, c])))).catch(() => setSides({}));
+  }, [open, repo, changes]);
 
   useEffect(() => { if (open) setSel(new Set(files.slice(0, 1))); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [open]);
   useEffect(() => { if (open && files.length === 0) { setConflictsOpen(false); notify("success", "All conflicts resolved"); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [open, files.length]);
@@ -61,15 +67,17 @@ export function ConflictsDialog() {
               onDoubleClick={() => { setSel(new Set([f])); setTimeout(merge, 0); }}>
               <Icon name="file" size={14} color="#8d9096" />
               <span className="ellipsis k-conflicted" style={{ flex: 1 }} title={f}>{f}</span>
-              <span className="muted" style={{ width: 150 }}>Modified</span>
-              <span className="muted" style={{ width: 150 }}>Modified</span>
+              <span className={sides[f]?.ours === "Deleted" ? "k-deleted" : "muted"} style={{ width: 150 }}>{sides[f]?.ours ?? "Modified"}</span>
+              <span className={sides[f]?.theirs === "Deleted" ? "k-deleted" : "muted"} style={{ width: 150 }}>{sides[f]?.theirs ?? "Modified"}</span>
             </div>
           ))}
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 8, width: 150 }}>
           <button className="btn" disabled={!selected.length} onClick={() => accept("ours")}>Accept Yours</button>
           <button className="btn" disabled={!selected.length} onClick={() => accept("theirs")}>Accept Theirs</button>
-          <button className="btn primary" disabled={selected.length !== 1} onClick={merge}>Merge…</button>
+          <button className="btn primary" disabled={selected.length !== 1 || sides[selected[0]]?.ours === "Deleted" || sides[selected[0]]?.theirs === "Deleted"}
+            title={selected.length === 1 && (sides[selected[0]]?.ours === "Deleted" || sides[selected[0]]?.theirs === "Deleted") ? "Deleted on one side — accept a side instead" : undefined}
+            onClick={merge}>Merge…</button>
         </div>
       </div>
     </Modal>

@@ -34,3 +34,5 @@ export interface StashEntry { index: number; reference: string; hash: string; me
 export interface StashFile { change: FileChange; untracked: boolean }
 export interface TagInfo { name: string; target: string; annotated: boolean; message: string; time: number }
 export interface BlameLine { hash: string; author: string; time: number; summary: string }
+export type SideStatus = "Modified" | "Added" | "Deleted";
+export interface ConflictSides { path: string; ours: SideStatus; theirs: SideStatus }

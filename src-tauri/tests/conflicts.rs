@@ -77,3 +77,28 @@ fn accept_theirs_deletion_stages_delete() {
     let f = s.iter().find(|c| c.path == "f.txt").unwrap();
     assert_eq!(f.kind, git_tools_lib::git::types::ChangeKind::Deleted);
 }
+
+#[test]
+fn conflict_sides_report_per_side_status() {
+    use git_tools_lib::git::conflicts::{conflict_sides, SideStatus};
+    let r = TestRepo::new();
+    r.write("both.txt", "b\n");
+    r.write("gone.txt", "g\n");
+    r.commit_all("base");
+    r.git(&["checkout", "-q", "-b", "feat"]);
+    r.write("both.txt", "theirs\n");
+    r.git(&["rm", "-q", "gone.txt"]);
+    r.write("added.txt", "theirs\n");
+    r.commit_all("feat");
+    r.git(&["checkout", "-q", "main"]);
+    r.write("both.txt", "ours\n");
+    r.write("gone.txt", "changed\n");
+    r.write("added.txt", "ours\n");
+    r.commit_all("main");
+    let _ = std::process::Command::new("git").args(["merge", "feat"]).current_dir(r.path()).output();
+    let s = conflict_sides(r.path()).unwrap();
+    let get = |p: &str| s.iter().find(|c| c.path == p).unwrap_or_else(|| panic!("{p} missing in {s:?}"));
+    assert_eq!((get("both.txt").ours, get("both.txt").theirs), (SideStatus::Modified, SideStatus::Modified));
+    assert_eq!((get("gone.txt").ours, get("gone.txt").theirs), (SideStatus::Modified, SideStatus::Deleted));
+    assert_eq!((get("added.txt").ours, get("added.txt").theirs), (SideStatus::Added, SideStatus::Added));
+}
