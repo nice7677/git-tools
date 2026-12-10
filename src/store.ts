@@ -26,8 +26,10 @@ interface AppState {
   changes: FileChange[];
   head: HeadInfo | null;
   branches: BranchInfo[];
-  /** bumps whenever the repository changed, consumers (log) reload */
+  /** bumps on any repository change (working-tree diffs reload) */
   version: number;
+  /** bumps when refs/HEAD change (log reloads) */
+  refsVersion: number;
   ops: Record<string, boolean>;
 
   leftTool: "commit" | null;
@@ -47,7 +49,7 @@ interface AppState {
 
   setRepo(repo: string | null): void;
   refresh(): Promise<void>;
-  bump(): void;
+  bump(refs?: boolean): void;
   setOp(op: string, running: boolean): void;
   setLeftTool(t: "commit" | null): void;
   setBottomTool(t: "git" | null, tab?: "log" | "console"): void;
@@ -71,6 +73,7 @@ export const useStore = create<AppState>((set, get) => ({
   head: null,
   branches: [],
   version: 0,
+  refsVersion: 0,
   ops: {},
   leftTool: "commit",
   bottomTool: "git",
@@ -86,7 +89,7 @@ export const useStore = create<AppState>((set, get) => ({
   commitFocus: 0,
 
   setRepo(repo) {
-    set({ repo, changes: [], head: null, branches: [], diffs: [], activeDiff: -1, consoleLines: [], version: get().version + 1 });
+    set({ repo, changes: [], head: null, branches: [], diffs: [], activeDiff: -1, consoleLines: [], version: get().version + 1, refsVersion: get().refsVersion + 1 });
     if (repo) {
       api.watchRepo(repo).catch(() => {});
       get().refresh();
@@ -102,7 +105,7 @@ export const useStore = create<AppState>((set, get) => ({
       get().notify("error", "Failed to read repository state", errText(e));
     }
   },
-  bump() { set({ version: get().version + 1 }); },
+  bump(refs = true) { set({ version: get().version + 1, ...(refs ? { refsVersion: get().refsVersion + 1 } : {}) }); },
   setOp(op, running) { set({ ops: { ...get().ops, [op]: running } }); },
   setLeftTool(t) { set({ leftTool: t }); },
   setBottomTool(t, tab) { set({ bottomTool: t, ...(tab ? { bottomTab: tab } : {}) }); },

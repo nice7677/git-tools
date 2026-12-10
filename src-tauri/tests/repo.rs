@@ -32,3 +32,15 @@ fn watcher_ignores_noise() {
     assert!(!is_relevant(root, Path::new("/r/node_modules/x/y.js")));
     assert!(!is_relevant(root, Path::new("/r/target/debug/foo")));
 }
+
+#[test]
+fn watcher_detects_ref_changes() {
+    use git_diff_tools_lib::watcher::touches_refs;
+    let root = Path::new("/r");
+    assert!(touches_refs(root, Path::new("/r/.git/HEAD")));
+    assert!(touches_refs(root, Path::new("/r/.git/refs/heads/main")));
+    assert!(touches_refs(root, Path::new("/r/.git/packed-refs")));
+    assert!(touches_refs(root, Path::new("/r/.git/MERGE_HEAD")));
+    assert!(!touches_refs(root, Path::new("/r/.git/index")));
+    assert!(!touches_refs(root, Path::new("/r/src/main.rs")));
+}

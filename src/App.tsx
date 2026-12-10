@@ -19,9 +19,9 @@ import { isMac, useStore } from "./store";
 function useBackendEvents() {
   useEffect(() => {
     const subs = [
-      listen<{ repo: string }>("repo-changed", (e) => {
+      listen<{ repo: string; refs: boolean }>("repo-changed", (e) => {
         const s = useStore.getState();
-        if (e.payload.repo === s.repo) { s.refresh(); s.bump(); }
+        if (e.payload.repo === s.repo) { s.refresh(); s.bump(e.payload.refs); }
       }),
       listen<{ repo: string; line: string; isError: boolean }>("git-console", (e) => {
         const s = useStore.getState();
@@ -47,6 +47,7 @@ export default function App() {
     <>
       {!repo ? <WelcomeScreen /> : (
         <Workbench
+          key={repo}
           toolbar={<Toolbar />}
           stripe={<ToolStripe
             top={[{ id: "commit", icon: "commit", title: `Commit (${alt}0)`, active: leftTool === "commit", onClick: () => setLeftTool(leftTool ? null : "commit") }]}

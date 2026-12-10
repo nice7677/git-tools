@@ -16,7 +16,7 @@ struct ConsoleLine { repo: String, line: String, is_error: bool }
 struct OpEvent { repo: String, op: String, running: bool }
 
 #[derive(Clone, Serialize)]
-struct RepoEvent { repo: String }
+struct RepoEvent { repo: String, refs: bool }
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> GitResult<T> + Send + 'static) -> GitResult<T> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| GitError::Other(e.to_string()))?
@@ -30,8 +30,8 @@ fn console(app: &AppHandle, repo: &str, line: &str, is_error: bool) {
     let _ = app.emit("git-console", ConsoleLine { repo: repo.into(), line: line.into(), is_error });
 }
 
-fn changed(app: &AppHandle, repo: &str) {
-    let _ = app.emit("repo-changed", RepoEvent { repo: repo.into() });
+fn changed(app: &AppHandle, repo: &str, refs: bool) {
+    let _ = app.emit("repo-changed", RepoEvent { repo: repo.into(), refs });
 }
 
 /// Run a mutating operation: log the command to the console, report errors there too, then signal a refresh.
@@ -42,7 +42,7 @@ async fn mutate<T: Send + 'static>(app: AppHandle, repo: String, label: String, 
     if let Err(e) = &res {
         console(&app, &repo, &e.to_string(), true);
     }
-    changed(&app, &repo);
+    changed(&app, &repo, true);
     res
 }
 
@@ -61,7 +61,7 @@ async fn remote_op(app: AppHandle, repo: String, op: &'static str, label: String
         console(&app, &repo, &e.to_string(), true);
     }
     let _ = app.emit("git-op", OpEvent { repo: repo.clone(), op: op.into(), running: false });
-    changed(&app, &repo);
+    changed(&app, &repo, true);
     res
 }
 
@@ -102,7 +102,7 @@ pub fn watch_repo(app: AppHandle, state: State<'_, AppState>, repo: String) -> G
     let mut w = state.watchers.lock().unwrap();
     w.clear();
     let (a, r) = (app.clone(), repo.clone());
-    let watcher = watcher::watch(PathBuf::from(&repo), move || changed(&a, &r)).map_err(|e| GitError::Other(e.to_string()))?;
+    let watcher = watcher::watch(PathBuf::from(&repo), move |refs| changed(&a, &r, refs)).map_err(|e| GitError::Other(e.to_string()))?;
     w.insert(repo, watcher);
     Ok(())
 }

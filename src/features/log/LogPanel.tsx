@@ -46,7 +46,7 @@ function ResetDialog({ commit, branch, onClose }: { commit: CommitInfo; branch: 
 
 export function LogPanel() {
   const repo = useStore((s) => s.repo)!;
-  const version = useStore((s) => s.version);
+  const version = useStore((s) => s.refsVersion);
   const branches = useStore((s) => s.branches);
   const head = useStore((s) => s.head);
   const { showMenu, notify } = useStore.getState();
