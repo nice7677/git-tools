@@ -1,0 +1,28 @@
+/* Partial commit: checkboxes in the diff viewer gutter (Monaco decorations). */
+
+/* change-block checkbox in the glyph margin */
+.partial-cb { cursor: pointer; }
+.partial-cb::before {
+  content: ""; position: absolute; left: 3px; top: 3px; width: 13px; height: 13px; box-sizing: border-box;
+  border: 1px solid var(--text-muted, #868a91); border-radius: 3px; background: var(--panel, #2b2d30);
+}
+.partial-cb-on::before, .partial-cb-mixed::before { background: var(--accent, #3574f0); border-color: var(--accent, #3574f0); }
+.partial-cb-on::after {
+  content: ""; position: absolute; left: 8px; top: 5px; width: 3px; height: 6px;
+  border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.partial-cb-mixed::after { content: ""; position: absolute; left: 6px; top: 9px; width: 7px; height: 2px; background: #fff; }
+.partial-cb:hover::before { border-color: var(--accent-hover, #4682fa); }
+
+/* per-line toggle in the line-decorations area */
+.partial-line { cursor: pointer; }
+.partial-line::before {
+  content: ""; position: absolute; left: 3px; top: 6px; width: 8px; height: 8px; box-sizing: border-box;
+  border: 1px solid var(--text-muted, #868a91); border-radius: 2px;
+}
+.partial-line-on::before { background: var(--accent, #3574f0); border-color: var(--accent, #3574f0); }
+.partial-line:hover::before { border-color: var(--accent-hover, #4682fa); }
+
+/* lines left out of the commit */
+.partial-excluded-text { text-decoration: line-through; opacity: 0.5; }
+.partial-excluded-line { background: rgba(30, 31, 34, 0.6); }

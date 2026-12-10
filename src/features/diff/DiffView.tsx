@@ -7,6 +7,7 @@ import { Icon } from "../../components/Icon";
 import { useStore } from "../../store";
 import { languageForPath } from "./monacoSetup";
 import { annotateRequest } from "./requests";
+import { usePartialDiff } from "../partial/usePartialDiff";
 
 type Loaded = { left: FileContent; right: FileContent } | { error: string } | null;
 
@@ -34,6 +35,9 @@ export function DiffView({ req }: { req: DiffRequest }) {
       .catch((e) => { if (alive) setData({ error: errText(e) }); });
     return () => { alive = false; };
   }, [repo, req.path, req.leftPath, req.leftRev, req.rightRev, reloadKey]);
+
+  // partial commit: change-block / line checkboxes for local changes of a modified file
+  const partial = usePartialDiff(req, reloadKey, data);
 
   const nav = (dir: "next" | "previous") => {
     const e = ed.current;
@@ -74,6 +78,7 @@ export function DiffView({ req }: { req: DiffRequest }) {
           language={languageForPath(req.path)}
           onMount={(e) => {
             ed.current = e;
+            partial.attach(e);
             const update = () => { setCount(e.getLineChanges()?.length ?? 0); };
             e.onDidUpdateDiff(update);
             update();
@@ -84,6 +89,7 @@ export function DiffView({ req }: { req: DiffRequest }) {
             minimap: { enabled: false }, scrollBeyondLastLine: false, renderOverviewRuler: true,
             ignoreTrimWhitespace: false, renderIndicators: true, diffWordWrap: "off", stickyScroll: { enabled: false },
             hideUnchangedRegions: { enabled: false }, useInlineViewWhenSpaceIsLimited: false,
+            ...partial.options,
           }}
         />
       );
@@ -103,6 +109,12 @@ export function DiffView({ req }: { req: DiffRequest }) {
         <span className="muted" style={{ marginLeft: 10 }}>
           {count === 0 ? (loaded ? "No differences" : "") : cur > 0 ? `${cur} of ${count} differences` : `${count} difference${count === 1 ? "" : "s"}`}
         </span>
+        {partial.active && (
+          <span className="muted" style={{ marginLeft: 12, fontSize: 12 }}
+            title="Click the checkbox next to a change to include it in the commit, or the marker next to a line to toggle that line">
+            Select changes to commit{partial.state === "partial" ? " · some selected" : partial.state === "none" ? " · none selected" : ""}
+          </span>
+        )}
         <span className="muted ellipsis" style={{ marginLeft: "auto" }} title={req.path}>{req.path}</span>
         {req.rightRev === null && loaded?.right.type === "Text" && req.leftRev !== null && (
           <button className="btn" style={{ height: 24, marginLeft: 8 }} onClick={() => useStore.getState().openDiff(annotateRequest(req.path))}>Annotate</button>

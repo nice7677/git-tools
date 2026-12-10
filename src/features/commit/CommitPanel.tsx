@@ -8,9 +8,11 @@ import { annotateRequest, localDiff } from "../diff/requests";
 import { StashPanel } from "../stash/StashPanel";
 import { buildTree } from "./buildTree";
 import { ChangesTree } from "./ChangesTree";
-import { nextChecked } from "./checkState";
 import { OpBanner } from "../merge/OpBanner";
 import { ext, extraItems } from "../../extensions";
+import { partialApi } from "../../api/partial";
+import { usePartial } from "../partial/store";
+import { hunksSignature, toPartialSelection } from "../partial/selection";
 
 export function CommitPanel() {
   const repo = useStore((s) => s.repo)!;
@@ -22,8 +24,10 @@ export function CommitPanel() {
   const setLeftTab = useStore((s) => s.setLeftTab);
   const { openDiff, showMenu, refresh, notify, setPushOpen } = useStore.getState();
 
-  const [checked, setChecked] = useState<Set<string>>(new Set());
-  const known = useRef<Set<string>>(new Set());
+  // file checkboxes and partial (chunk / line) selections are shared with the diff viewer
+  const checked = usePartial((s) => s.checked);
+  const selections = usePartial((s) => s.selections);
+  const partial = useMemo(() => new Set(Object.keys(selections)), [selections]);
   const [message, setMessage] = useState("");
   const [amend, setAmend] = useState(false);
   const amendLoaded = useRef<string | null>(null);
@@ -34,11 +38,7 @@ export function CommitPanel() {
   const msgRef = useRef<HTMLTextAreaElement>(null);
 
   // keep checkbox state across refreshes; new tracked changes start checked, unversioned unchecked
-  useEffect(() => {
-    const prevKnown = known.current;
-    known.current = new Set(changes.map((c) => c.path));
-    setChecked((prev) => nextChecked(prev, prevKnown, changes));
-  }, [changes]);
+  useEffect(() => { usePartial.getState().syncChanges(changes); }, [changes]);
 
   useEffect(() => { if (commitFocus) msgRef.current?.focus(); }, [commitFocus]);
 
@@ -51,13 +51,7 @@ export function CommitPanel() {
   const tree = useMemo(() => buildTree(changes), [changes]);
   const hasCommits = head?.hasCommits ?? false;
 
-  const onCheck = (paths: string[], v: boolean) => {
-    setChecked((prev) => {
-      const s = new Set(prev);
-      for (const p of paths) { if (v) s.add(p); else s.delete(p); }
-      return s;
-    });
-  };
+  const onCheck = (paths: string[], v: boolean) => usePartial.getState().setChecked(paths, v);
 
   const toggleAmend = async (v: boolean) => {
     setAmend(v);
@@ -76,12 +70,36 @@ export function CommitPanel() {
     const paths = changes.filter((c) => checked.has(c.path)).map((c) => c.path);
     if (!paths.length && !amend) { notify("warning", "No changes selected for commit"); return; }
     if (!message.trim()) { notify("warning", "Specify commit message"); msgRef.current?.focus(); return; }
-    setBusy(true);
     const subject = message.trim().split("\n")[0];
-    const ok = await attempt("Commit failed", () => api.commit(repo, message, paths, amend),
-      `${paths.length} file${paths.length === 1 ? "" : "s"} committed: ${subject}`);
+    const done = `${paths.length} file${paths.length === 1 ? "" : "s"} committed: ${subject}`;
+    const { selections: sel, sigs } = usePartial.getState();
+    const partialPaths = paths.filter((p) => sel[p]);
+    setBusy(true);
+    let ok: boolean;
+    if (partialPaths.length && op) {
+      notify("warning", "Selected changes cannot be committed now", `Not supported while a ${op.kind === "CherryPick" ? "cherry-pick" : op.kind.toLowerCase()} is in progress; whole files are committed.`);
+      ok = await attempt("Commit failed", () => api.commit(repo, message, paths, amend), done);
+    } else if (partialPaths.length) {
+      // the selection refers to hunk/line indexes: refuse if the file changed since it was made
+      const stale: string[] = [];
+      for (const p of partialPaths) {
+        const hunks = await partialApi.fileHunks(repo, p).catch(() => null);
+        if (!hunks || hunksSignature(hunks) !== sigs[p]) stale.push(p);
+      }
+      if (stale.length) {
+        usePartial.getState().setChecked(stale, false);
+        notify("warning", "Changes were modified since they were selected", `Select the changes to commit again:\n${stale.join("\n")}`);
+        setBusy(false);
+        return;
+      }
+      ok = await attempt("Commit failed",
+        () => partialApi.commitPartial(repo, message, amend, paths.filter((p) => !sel[p]), partialPaths.map((p) => toPartialSelection(p, sel[p]))), done);
+    } else {
+      ok = await attempt("Commit failed", () => api.commit(repo, message, paths, amend), done);
+    }
     setBusy(false);
     if (ok) {
+      usePartial.getState().clearSelections();
       setMessage("");
       setAmend(false);
       amendLoaded.current = null;
@@ -150,7 +168,7 @@ export function CommitPanel() {
       </div>
       {leftTab === "stash" ? <StashPanel /> : <>
       <OpBanner />
-      <ChangesTree nodes={tree} checked={checked} onCheck={onCheck}
+      <ChangesTree nodes={tree} checked={checked} partial={partial} onCheck={onCheck}
         onOpen={(c) => (c.kind === "Conflicted" ? useStore.getState().setConflictsOpen(true) : openDiff(localDiff(c, hasCommits)))}
         onSelectionChange={setSelection} onContextMenu={menu} emptyText="No changes" expandSignal={expandSignal} />
       <Splitter dir="y" onDrag={(d) => setMsgH((h) => Math.max(60, Math.min(500, h - d)))} />
