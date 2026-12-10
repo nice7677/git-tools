@@ -78,6 +78,3 @@ git-tools ~/work/api
 | Rollback | ⌘⌥Z | Ctrl+Alt+Z |
 | 다음 / 이전 변경 | F7 / ⇧F7 | F7 / Shift+F7 |
 | 커밋 메시지 입력 중 커밋 | ⌘Enter | Ctrl+Enter |
-
-## 다음 단계 계획
-
