@@ -30,5 +30,8 @@ export function compareFileDiff(c: FileChange, a: string, b: string): DiffReques
 /** "Show History" needs exactly one file that already exists in the repository history. */
 export const canShowHistory = (items: FileChange[]) => items.length === 1 && items[0].kind !== "Unversioned" && items[0].kind !== "Added";
 
+/** History of a local change follows its committed path (a staged rename is not in HEAD yet). */
+export const localHistoryPath = (c: FileChange) => c.origPath ?? c.path;
+
 /** The revision's path when it differs from the file the history was opened for (it was renamed since). */
 export const renamedFrom = (r: FileRevision, path: string) => (r.path !== path ? r.path : null);

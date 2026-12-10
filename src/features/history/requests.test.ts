@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CommitInfo, FileChange } from "../../api/types";
 import type { FileRevision } from "../../api/history";
-import { canShowHistory, compareFileDiff, compareLabel, compareTab, historyTab, renamedFrom, revisionDiff } from "./requests";
+import { canShowHistory, compareFileDiff, compareLabel, compareTab, historyTab, localHistoryPath, renamedFrom, revisionDiff } from "./requests";
 
 const commit = (hash: string, parents: string[]): CommitInfo => ({
   hash, shortHash: hash.slice(0, 7), parents, authorName: "Lee", authorEmail: "l@e", authorTime: 0, subject: "s", body: "", refs: [],
@@ -53,6 +53,10 @@ describe("helpers", () => {
     expect(canShowHistory([f("Added")])).toBe(false);
     expect(canShowHistory([])).toBe(false);
     expect(canShowHistory([f("Modified"), f("Modified")])).toBe(false);
+  });
+  it("uses the committed path of a locally renamed file", () => {
+    expect(localHistoryPath({ path: "new.txt", origPath: "old.txt", kind: "Renamed" })).toBe("old.txt");
+    expect(localHistoryPath({ path: "a.txt", origPath: null, kind: "Modified" })).toBe("a.txt");
   });
   it("shows the path only when it differs from the tab's file", () => {
     expect(renamedFrom(rev("a.txt", "Modified"), "a.txt")).toBeNull();
