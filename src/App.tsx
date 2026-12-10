@@ -5,6 +5,7 @@ import { ToolStripe } from "./components/ToolStripe";
 import { ContextMenu } from "./components/ContextMenu";
 import { DialogHost } from "./components/Dialog";
 import { CommitPanel } from "./features/commit/CommitPanel";
+import { DiffTabs } from "./features/diff/DiffTabs";
 import { WelcomeScreen } from "./features/welcome/WelcomeScreen";
 import { useStore } from "./store";
 
@@ -41,7 +42,7 @@ export default function App() {
             top={[{ id: "commit", icon: "commit", title: "Commit", active: leftTool === "commit", onClick: () => setLeftTool(leftTool ? null : "commit") }]}
             bottom={[{ id: "git", icon: "branch", title: "Git", active: bottomTool === "git", onClick: () => setBottomTool(bottomTool ? null : "git") }]} />}
           left={leftTool === "commit" ? <CommitPanel /> : null}
-          main={<div style={{ flex: 1 }} />}
+          main={<DiffTabs />}
           bottom={bottomTool ? <div className="panel-header">Git</div> : null}
           status={<div style={{ height: 24, background: "var(--panel)", borderTop: "1px solid var(--border)" }} />}
         />

@@ -1,0 +1,53 @@
+import * as monaco from "monaco-editor";
+import { loader } from "@monaco-editor/react";
+import EditorWorker from "monaco-editor/editor/editor.worker?worker";
+
+// Bundle Monaco locally (no CDN) — the app must work offline.
+(self as unknown as { MonacoEnvironment: monaco.Environment }).MonacoEnvironment = {
+  getWorker: () => new EditorWorker(),
+};
+loader.config({ monaco });
+
+monaco.editor.defineTheme("intellij-dark", {
+  base: "vs-dark",
+  inherit: true,
+  rules: [
+    { token: "comment", foreground: "7A7E85", fontStyle: "italic" },
+    { token: "keyword", foreground: "CF8E6D" },
+    { token: "string", foreground: "6AAB73" },
+    { token: "number", foreground: "2AACB8" },
+    { token: "type", foreground: "BCBEC4" },
+    { token: "tag", foreground: "D5B778" },
+    { token: "attribute.name", foreground: "BABABA" },
+  ],
+  colors: {
+    "editor.background": "#1E1F22",
+    "editor.foreground": "#BCBEC4",
+    "editorLineNumber.foreground": "#4B5059",
+    "editorLineNumber.activeForeground": "#A1A3AB",
+    "editor.lineHighlightBackground": "#26282E",
+    "editor.selectionBackground": "#214283",
+    "editorGutter.background": "#1E1F22",
+    "diffEditor.insertedLineBackground": "#2944366E",
+    "diffEditor.insertedTextBackground": "#3F6E4F80",
+    "diffEditor.removedLineBackground": "#484A4A80",
+    "diffEditor.removedTextBackground": "#6A6D7080",
+    "diffEditor.border": "#393B40",
+    "diffEditor.diagonalFill": "#393B4080",
+    "scrollbarSlider.background": "#4E515766",
+    "scrollbarSlider.hoverBackground": "#5A5D6399",
+    "editorOverviewRuler.border": "#00000000",
+  },
+});
+
+export function languageForPath(path: string): string {
+  const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
+  const ext = name.includes(".") ? name.slice(name.lastIndexOf(".")) : "";
+  for (const l of monaco.languages.getLanguages()) {
+    if (l.filenames?.some((f) => f.toLowerCase() === name)) return l.id;
+    if (ext && l.extensions?.includes(ext)) return l.id;
+  }
+  return "plaintext";
+}
+
+export { monaco };
