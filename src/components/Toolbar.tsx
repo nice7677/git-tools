@@ -5,6 +5,7 @@ import { fetchAll, updateProject } from "../features/branches/actions";
 import { installCli, openProject } from "../features/welcome/WelcomeScreen";
 import { isMac, modKey, useStore } from "../store";
 import { Icon } from "./Icon";
+import { useTheme } from "../theme/theme";
 
 export function branchLabel(head: { branch: string | null; detachedHash: string | null } | null) {
   if (!head) return "…";
@@ -27,6 +28,12 @@ export function Toolbar() {
       { label: "Recent Projects", submenu: recent.filter((p) => p.path !== repo).slice(0, 15).map((p) => ({ label: `${p.name}  —  ${p.path}`, onClick: () => openProject(p.path) })) },
       { separator: true },
       { label: "Install Command-line Launcher…", onClick: () => installCli() },
+      {
+        label: "Theme", submenu: (["light", "dark", "system"] as const).map((t) => ({
+          label: `${useTheme.getState().pref === t ? "✓ " : "\u2003"}${t === "light" ? "Light" : t === "dark" ? "Dark" : "Sync with OS"}`,
+          onClick: () => useTheme.getState().setPref(t),
+        })),
+      },
       { separator: true },
       { label: "Close Project", onClick: () => setRepo(null) },
     ]);
@@ -50,9 +57,9 @@ export function Toolbar() {
       </button>
       <div data-tauri-drag-region style={{ flex: 1, alignSelf: "stretch" }} />
       {busy && <span className="muted" style={{ fontSize: 12, marginRight: 8 }}>{ops.push ? "Pushing…" : ops.pull ? "Updating…" : ops.fetch ? "Fetching…" : "Working…"}</span>}
-      <button className="icon-btn" title={`Update Project… (${modKey}T)`} disabled={!!ops.pull} onClick={() => updateProject()}><Icon name="update" color="#5c9ef7" /></button>
-      <button className="icon-btn" title={`Commit… (${modKey}K)`} onClick={() => focusCommit()}><Icon name="commit" color="#5fb865" /></button>
-      <button className="icon-btn" title={`Push… (${pushShortcut})`} disabled={!!ops.push} onClick={() => setPushOpen(true)}><Icon name="push" color="#5fb865" /></button>
+      <button className="icon-btn" title={`Update Project… (${modKey}T)`} disabled={!!ops.pull} onClick={() => updateProject()}><Icon name="update" color="var(--icon-blue)" /></button>
+      <button className="icon-btn" title={`Commit… (${modKey}K)`} onClick={() => focusCommit()}><Icon name="commit" color="var(--icon-green)" /></button>
+      <button className="icon-btn" title={`Push… (${pushShortcut})`} disabled={!!ops.push} onClick={() => setPushOpen(true)}><Icon name="push" color="var(--icon-green)" /></button>
       <button className="icon-btn" title="Fetch" disabled={!!ops.fetch} onClick={() => fetchAll()}><Icon name="fetch" /></button>
     </div>
   );

@@ -8,6 +8,7 @@ import { confirmDialog, useStore } from "../../store";
 import { languageForPath, monaco } from "../diff/monacoSetup";
 import { chosenText, Choice, parseDiff3, resultText } from "./diff3";
 import { sideLabels } from "./opActions";
+import { useEditorTheme } from "../../theme/theme";
 
 const EDITOR_OPTS: editor.IStandaloneEditorConstructionOptions = {
   fontFamily: "JetBrains Mono, SF Mono, Menlo, Consolas, monospace", fontSize: 13, lineHeight: 20,
@@ -28,6 +29,7 @@ export function MergeWindow() {
   const right = useRef<editor.IStandaloneCodeEditor | null>(null);
   const decoIds = useRef<string[]>([]);
   const visual = useRef<editor.IEditorDecorationsCollection | null>(null);
+  const editorTheme = useEditorTheme();
   const sideDecos = useRef<{ l?: editor.IEditorDecorationsCollection; r?: editor.IEditorDecorationsCollection }>({});
 
   useEffect(() => {
@@ -155,8 +157,8 @@ export function MergeWindow() {
   );
 
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 920, background: "rgba(0,0,0,.35)", display: "grid", placeItems: "center" }}>
-      <div style={{ width: "calc(100vw - 40px)", height: "calc(100vh - 40px)", background: "var(--panel)", border: "1px solid var(--border-strong)", borderRadius: 10, display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 16px 48px rgba(0,0,0,.5)" }}>
+    <div style={{ position: "fixed", inset: 0, zIndex: 920, background: "var(--overlay)", display: "grid", placeItems: "center" }}>
+      <div style={{ width: "calc(100vw - 40px)", height: "calc(100vh - 40px)", background: "var(--panel)", border: "1px solid var(--border-strong)", borderRadius: 10, display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 16px 48px var(--shadow)" }}>
         <div style={{ height: 40, display: "flex", alignItems: "center", gap: 8, padding: "0 12px", borderBottom: "1px solid var(--border)" }}>
           <b>Merge Revisions for {path}</b>
           <span style={{ flex: 1 }} />
@@ -172,8 +174,8 @@ export function MergeWindow() {
         {err ? <div style={{ padding: 16, color: "var(--error)" }}>{err}</div> : !v ? <div className="muted" style={{ padding: 16 }}>Loading…</div> : (
           <div style={{ flex: 1, display: "flex", minHeight: 0 }}
             onKeyDown={(e) => { if (e.key === "F7") { e.preventDefault(); go(current + (e.shiftKey ? -1 : 1)); } }}>
-            {column(labels.ours, <Editor theme="intellij-dark" language={lang} value={v.ours ?? ""} options={{ ...EDITOR_OPTS, readOnly: true }} onMount={(e) => { left.current = e; highlightSides(0); }} />)}
-            {column("Result", <Editor theme="intellij-dark" language={lang} defaultValue={initial.text} options={EDITOR_OPTS}
+            {column(labels.ours, <Editor theme={editorTheme} language={lang} value={v.ours ?? ""} options={{ ...EDITOR_OPTS, readOnly: true }} onMount={(e) => { left.current = e; highlightSides(0); }} />)}
+            {column("Result", <Editor theme={editorTheme} language={lang} defaultValue={initial.text} options={EDITOR_OPTS}
               onMount={(e) => {
                 center.current = e;
                 initTracking();
@@ -182,7 +184,7 @@ export function MergeWindow() {
                 e.onDidChangeModelContent(() => refreshVisual(resolvedRef.current));
                 setTimeout(() => go(0), 50);
               }} />)}
-            {column(labels.theirs, <Editor theme="intellij-dark" language={lang} value={v.theirs ?? ""} options={{ ...EDITOR_OPTS, readOnly: true }} onMount={(e) => { right.current = e; highlightSides(0); }} />)}
+            {column(labels.theirs, <Editor theme={editorTheme} language={lang} value={v.theirs ?? ""} options={{ ...EDITOR_OPTS, readOnly: true }} onMount={(e) => { right.current = e; highlightSides(0); }} />)}
           </div>
         )}
         <div style={{ height: 48, display: "flex", alignItems: "center", gap: 8, padding: "0 12px", borderTop: "1px solid var(--border)" }}>

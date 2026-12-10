@@ -38,8 +38,8 @@ export type IconName = keyof typeof P;
 
 export function Icon({ name, size = 16, color, style }: { name: IconName; size?: number; color?: string; style?: CSSProperties }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke={color ?? "currentColor"}
-      strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, ...style }}>
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none"
+      strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, stroke: color ?? "currentColor", ...style }}>
       <path d={P[name]} />
     </svg>
   );

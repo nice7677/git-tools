@@ -4,6 +4,7 @@ import { api, errText } from "../../api/git";
 import type { RecentProject } from "../../api/types";
 import { Icon } from "../../components/Icon";
 import { useStore } from "../../store";
+import { useTheme } from "../../theme/theme";
 
 export async function installCli() {
   const { notify } = useStore.getState();
@@ -42,6 +43,8 @@ export function WelcomeScreen() {
   const [recent, setRecent] = useState<RecentProject[]>([]);
   const [q, setQ] = useState("");
   const showMenu = useStore((s) => s.showMenu);
+  const themePref = useTheme((s) => s.pref);
+  const setThemePref = useTheme((s) => s.setPref);
   useEffect(() => { api.recentList().then(setRecent).catch(() => {}); }, []);
   const list = recent.filter((p) => !q || p.name.toLowerCase().includes(q.toLowerCase()) || p.path.toLowerCase().includes(q.toLowerCase()));
 
@@ -59,6 +62,12 @@ export function WelcomeScreen() {
         </div>
         <div className="row selected focused" style={{ borderRadius: 5 }}>Projects</div>
         <div style={{ flex: 1 }} />
+        <label className="muted" style={{ fontSize: 12, marginBottom: 4 }}>Theme</label>
+        <select value={themePref} onChange={(e) => setThemePref(e.target.value as "light" | "dark" | "system")} style={{ height: 26, marginBottom: 10 }}>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+          <option value="system">Sync with OS</option>
+        </select>
         <button className="btn" onClick={() => installCli()} title="Install the git-tools command so you can run 'git-tools .' from a terminal">
           Install Command-line Launcher…
         </button>

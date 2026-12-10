@@ -6,6 +6,7 @@ import type { DiffRequest, FileContent } from "../../api/types";
 import { Icon } from "../../components/Icon";
 import { useStore } from "../../store";
 import { languageForPath } from "./monacoSetup";
+import { useEditorTheme } from "../../theme/theme";
 import { annotateRequest } from "./requests";
 import { usePartialDiff } from "../partial/usePartialDiff";
 
@@ -24,6 +25,7 @@ export function DiffView({ req }: { req: DiffRequest }) {
   const [count, setCount] = useState(0);
   const [cur, setCur] = useState(0);
   const ed = useRef<editor.IStandaloneDiffEditor | null>(null);
+  const editorTheme = useEditorTheme();
   useEffect(() => () => {
     const e = ed.current;
     const m = e?.getModel();
@@ -80,7 +82,7 @@ export function DiffView({ req }: { req: DiffRequest }) {
       const text = (c: FileContent) => (c.type === "Text" ? c.text : "");
       body = (
         <DiffEditor
-          theme="intellij-dark"
+          theme={editorTheme}
           // the library disposes its models before resetting the widget on unmount, which throws
           // "TextModel got disposed before DiffEditorWidget model got reset"; we dispose them ourselves
           keepCurrentOriginalModel

@@ -159,12 +159,12 @@ export function ChangesTree(props: {
                 <span className="muted" style={{ marginLeft: 6 }}>{node.count} {node.count === 1 ? "file" : "files"}</span>
               </>}
               {node.kind === "dir" && <>
-                <Icon name="folder" size={15} color="#8d9096" />
+                <Icon name="folder" size={15} color="var(--icon-muted)" />
                 <span className="ellipsis">{node.label}</span>
                 <span className="muted" style={{ marginLeft: 6 }}>{node.count} {node.count === 1 ? "file" : "files"}</span>
               </>}
               {node.kind === "file" && node.change && <>
-                <Icon name="file" size={15} color="#8d9096" />
+                <Icon name="file" size={15} color="var(--icon-muted)" />
                 <span className={"ellipsis " + kindClass(node.change.kind)} title={node.change.path}>{node.label}</span>
                 {node.change.origPath && <span className="muted ellipsis" style={{ marginLeft: 6 }}>← {node.change.origPath}</span>}
               </>}

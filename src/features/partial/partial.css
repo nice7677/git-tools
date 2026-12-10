@@ -25,4 +25,4 @@
 
 /* lines left out of the commit */
 .partial-excluded-text { text-decoration: line-through; opacity: 0.5; }
-.partial-excluded-line { background: rgba(30, 31, 34, 0.6); }
+.partial-excluded-line { background: var(--excluded-bg); }

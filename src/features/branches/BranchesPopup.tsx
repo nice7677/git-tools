@@ -123,7 +123,7 @@ export function BranchesPopup() {
   return (
     <div ref={ref} onMouseDown={(e) => e.stopPropagation()} style={{
       position: "fixed", left: adj?.x ?? pos.x, top: adj?.y ?? pos.y, width: 340, maxHeight: "70vh", display: "flex", flexDirection: "column",
-      background: "var(--panel)", border: "1px solid var(--border-strong)", borderRadius: 8, boxShadow: "0 8px 24px rgba(0,0,0,.45)", zIndex: 950, paddingBottom: 6,
+      background: "var(--panel)", border: "1px solid var(--border-strong)", borderRadius: 8, boxShadow: "0 8px 24px var(--shadow)", zIndex: 950, paddingBottom: 6,
     }}
       onKeyDown={(e) => {
         if (e.key === "Escape") { e.stopPropagation(); close(); }

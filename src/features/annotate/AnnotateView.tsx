@@ -6,6 +6,7 @@ import type { BlameLine } from "../../api/types";
 import { useStore } from "../../store";
 import { languageForPath, monaco } from "../diff/monacoSetup";
 import { ageShade, blameLabel, isUncommitted } from "./format";
+import { useEditorTheme } from "../../theme/theme";
 
 const LABEL_W = 30;
 
@@ -20,6 +21,7 @@ export function AnnotateView({ path }: { path: string }) {
   const decos = useRef<editor.IEditorDecorationsCollection | null>(null);
   // editor mouse handlers are registered once; read the latest lines through a ref
   const linesRef = useRef<BlameLine[]>([]);
+  const editorTheme = useEditorTheme();
   linesRef.current = lines;
 
   useEffect(() => {
@@ -62,7 +64,7 @@ export function AnnotateView({ path }: { path: string }) {
         </>) : `Annotated with Git Blame — ${path}`}
       </div>
       <div style={{ flex: 1, minHeight: 0 }}>
-        <Editor theme="intellij-dark" language={languageForPath(path)} value={text}
+        <Editor theme={editorTheme} language={languageForPath(path)} value={text}
           options={{
             readOnly: true, automaticLayout: true, minimap: { enabled: false }, scrollBeyondLastLine: false, stickyScroll: { enabled: false },
             fontFamily: "JetBrains Mono, SF Mono, Menlo, Consolas, monospace", fontSize: 13, lineHeight: 20,

@@ -65,7 +65,7 @@ export function ConflictsDialog() {
                 setSel(s);
               }}
               onDoubleClick={() => { setSel(new Set([f])); setTimeout(merge, 0); }}>
-              <Icon name="file" size={14} color="#8d9096" />
+              <Icon name="file" size={14} color="var(--icon-muted)" />
               <span className="ellipsis k-conflicted" style={{ flex: 1 }} title={f}>{f}</span>
               <span className={sides[f]?.ours === "Deleted" ? "k-deleted" : "muted"} style={{ width: 150 }}>{sides[f]?.ours ?? "Modified"}</span>
               <span className={sides[f]?.theirs === "Deleted" ? "k-deleted" : "muted"} style={{ width: 150 }}>{sides[f]?.theirs ?? "Modified"}</span>

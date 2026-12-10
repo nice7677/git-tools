@@ -8,10 +8,10 @@ export function Modal({ title, children, footer, onClose, width = 460 }: { title
     return () => window.removeEventListener("keydown", key, true);
   }, [onClose]);
   return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.35)", display: "grid", placeItems: "center", zIndex: 900 }}
+    <div style={{ position: "fixed", inset: 0, background: "var(--overlay)", display: "grid", placeItems: "center", zIndex: 900 }}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div role="dialog" style={{ width, maxWidth: "calc(100vw - 40px)", maxHeight: "calc(100vh - 60px)", display: "flex", flexDirection: "column",
-        background: "var(--panel)", border: "1px solid var(--border-strong)", borderRadius: 10, boxShadow: "0 16px 48px rgba(0,0,0,.5)" }}>
+        background: "var(--panel)", border: "1px solid var(--border-strong)", borderRadius: 10, boxShadow: "0 16px 48px var(--shadow)" }}>
         <div style={{ padding: "12px 16px 4px", fontWeight: 600 }}>{title}</div>
         <div style={{ padding: "8px 16px", overflow: "auto", flex: 1, minHeight: 0 }}>{children}</div>
         <div style={{ padding: "10px 16px 14px", display: "flex", justifyContent: "flex-end", gap: 8 }}>{footer}</div>

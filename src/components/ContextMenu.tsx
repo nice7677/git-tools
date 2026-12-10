@@ -15,7 +15,7 @@ function MenuList({ items, x, y, onClose }: { items: MenuItem[]; x: number; y: n
   return (
     <div ref={ref} onMouseDown={(e) => e.stopPropagation()} style={{
       position: "fixed", left: pos.x, top: pos.y, minWidth: 200, background: "var(--panel)", border: "1px solid var(--border-strong)",
-      borderRadius: 8, padding: "5px 0", boxShadow: "0 8px 24px rgba(0,0,0,.45)", zIndex: 1000,
+      borderRadius: 8, padding: "5px 0", boxShadow: "0 8px 24px var(--shadow)", zIndex: 1000,
     }}>
       {items.map((it, i) => it.separator ? (
         <div key={i} style={{ height: 1, background: "var(--border)", margin: "4px 0" }} />

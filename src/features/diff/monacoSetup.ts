@@ -52,6 +52,38 @@ monaco.editor.defineTheme("intellij-dark", {
   },
 });
 
+monaco.editor.defineTheme("intellij-light", {
+  base: "vs",
+  inherit: true,
+  rules: [
+    { token: "comment", foreground: "8C8C8C", fontStyle: "italic" },
+    { token: "keyword", foreground: "0033B3" },
+    { token: "string", foreground: "067D17" },
+    { token: "number", foreground: "1750EB" },
+    { token: "type", foreground: "000000" },
+    { token: "tag", foreground: "0033B3" },
+    { token: "attribute.name", foreground: "174AD4" },
+  ],
+  colors: {
+    "editor.background": "#FFFFFF",
+    "editor.foreground": "#080808",
+    "editorLineNumber.foreground": "#AEB3C2",
+    "editorLineNumber.activeForeground": "#767A8A",
+    "editor.lineHighlightBackground": "#F5F8FE",
+    "editor.selectionBackground": "#A6D2FF",
+    "editorGutter.background": "#FFFFFF",
+    "diffEditor.insertedLineBackground": "#C9F0D180",
+    "diffEditor.insertedTextBackground": "#9BE0AA80",
+    "diffEditor.removedLineBackground": "#E3E5EA99",
+    "diffEditor.removedTextBackground": "#C9CCD6AA",
+    "diffEditor.border": "#EBECF0",
+    "diffEditor.diagonalFill": "#EBECF0",
+    "scrollbarSlider.background": "#C9CCD680",
+    "scrollbarSlider.hoverBackground": "#AEB3C2AA",
+    "editorOverviewRuler.border": "#00000000",
+  },
+});
+
 export function languageForPath(path: string): string {
   const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
   const ext = name.includes(".") ? name.slice(name.lastIndexOf(".")) : "";
