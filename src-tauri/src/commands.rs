@@ -406,7 +406,7 @@ pub fn recent_file(app: &AppHandle) -> PathBuf {
 // ---------- phase 2: operations ----------
 
 /// Like `mutate`, but echoes git's output (e.g. CONFLICT lines) to the console.
-async fn mutate_out(app: AppHandle, repo: String, label: String, f: impl FnOnce(PathBuf) -> GitResult<String> + Send + 'static) -> GitResult<String> {
+pub(crate) async fn mutate_out(app: AppHandle, repo: String, label: String, f: impl FnOnce(PathBuf) -> GitResult<String> + Send + 'static) -> GitResult<String> {
     let (a, r) = (app.clone(), repo.clone());
     let out = mutate(app, repo, label, f).await?;
     for l in out.lines().filter(|l| !l.trim().is_empty()) {

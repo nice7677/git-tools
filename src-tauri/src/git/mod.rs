@@ -5,6 +5,7 @@ pub mod conflicts;
 pub mod content;
 pub mod graph;
 pub mod history;
+pub mod irebase;
 pub mod log;
 pub mod ops;
 pub mod remote;
