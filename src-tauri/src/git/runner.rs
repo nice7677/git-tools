@@ -39,6 +39,9 @@ pub fn command(repo: &Path) -> Command {
     let mut c = Command::new(git_binary());
     c.current_dir(repo)
         .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_EDITOR", "true")
+        .env("GIT_SEQUENCE_EDITOR", "true")
+        .env("GIT_MERGE_AUTOEDIT", "no")
         .env("GIT_OPTIONAL_LOCKS", "0")
         .env("LC_ALL", "C")
         .env("LANG", "C")

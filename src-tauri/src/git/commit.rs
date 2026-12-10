@@ -9,9 +9,6 @@ pub fn has_head(repo: &Path) -> bool {
     runner::run(repo, &["rev-parse", "--verify", "-q", "HEAD"]).is_ok()
 }
 
-fn is_merging(repo: &Path) -> bool {
-    runner::run(repo, &["rev-parse", "--verify", "-q", "MERGE_HEAD"]).is_ok()
-}
 
 fn run_with_paths(repo: &Path, head: &[&str], paths: &[String]) -> GitResult<String> {
     let mut args: Vec<&str> = head.to_vec();
@@ -46,8 +43,8 @@ pub fn commit(repo: &Path, message: &str, paths: &[String], amend: bool) -> GitR
         }
     }
 
-    if is_merging(repo) {
-        // partial commits are not allowed during a merge: stage the selection and commit the index
+    if super::ops::needs_index_commit(repo) {
+        // partial commits are not allowed during a merge/cherry-pick/revert: stage the selection and commit the index
         if !pathspec.is_empty() {
             run_with_paths(repo, &["add", "-A"], &pathspec)?;
         }

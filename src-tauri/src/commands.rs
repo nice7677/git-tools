@@ -378,8 +378,9 @@ pub async fn fetch(app: AppHandle, repo: String) -> GitResult<()> {
 }
 
 #[tauri::command]
-pub async fn pull(app: AppHandle, repo: String) -> GitResult<()> {
-    remote_op(app, repo, "pull", "git pull --no-rebase".into(), |p, cb| remote::pull(&p, cb)).await
+pub async fn pull(app: AppHandle, repo: String, rebase: bool) -> GitResult<()> {
+    let label = format!("git pull {}", if rebase { "--rebase" } else { "--no-rebase" });
+    remote_op(app, repo, "pull", label, move |p, cb| remote::pull(&p, rebase, cb)).await
 }
 
 #[tauri::command]

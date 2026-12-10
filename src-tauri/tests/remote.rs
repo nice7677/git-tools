@@ -62,7 +62,7 @@ fn fetch_then_pull_brings_remote_commit() {
     git_in(o.path(), &["push", "-q"]);
     fetch(r.path(), |_, _| {}).unwrap();
     assert_eq!(head_info(r.path()).unwrap().behind, 1);
-    pull(r.path(), |_, _| {}).unwrap();
+    pull(r.path(), false, |_, _| {}).unwrap();
     assert_eq!(r.read("b"), "from other");
 }
 
