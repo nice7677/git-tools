@@ -3,6 +3,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import type { FileChange } from "../../api/types";
 import { Icon } from "../../components/Icon";
 import { collectFiles, TreeNode } from "./buildTree";
+import { treeCheckState } from "./checkState";
 
 interface Row { node: TreeNode; depth: number }
 
@@ -20,6 +21,8 @@ function Checkbox({ state, onChange }: { state: "on" | "off" | "mixed"; onChange
 export function ChangesTree(props: {
   nodes: TreeNode[];
   checked?: Set<string>;
+  /** files with only some of their changes selected (shown indeterminate) */
+  partial?: Set<string>;
   onCheck?: (paths: string[], value: boolean) => void;
   onOpen: (c: FileChange) => void;
   onSelectionChange?: (changes: FileChange[]) => void;
@@ -80,9 +83,7 @@ export function ChangesTree(props: {
 
   const checkState = (n: TreeNode): "on" | "off" | "mixed" => {
     if (!checked) return "off";
-    const files = collectFiles(n);
-    const c = files.filter((f) => checked.has(f.path)).length;
-    return c === 0 ? "off" : c === files.length ? "on" : "mixed";
+    return treeCheckState(collectFiles(n), checked, props.partial);
   };
 
   const click = (e: React.MouseEvent, id: string, index: number) => {

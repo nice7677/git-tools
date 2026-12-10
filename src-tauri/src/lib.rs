@@ -2,6 +2,7 @@ pub mod cli;
 pub mod commands;
 pub mod commands_history;
 pub mod commands_irebase;
+pub mod commands_partial;
 pub mod error;
 pub mod git;
 pub mod recent;
@@ -101,6 +102,8 @@ pub fn run() {
             commands_history::compare_branches,
             commands_irebase::rebase_todo,
             commands_irebase::interactive_rebase,
+            commands_partial::file_hunks,
+            commands_partial::commit_partial,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -8,6 +8,7 @@ pub mod history;
 pub mod irebase;
 pub mod log;
 pub mod ops;
+pub mod partial;
 pub mod remote;
 pub mod runner;
 pub mod stash;
