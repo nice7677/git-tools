@@ -7,6 +7,15 @@ on:
   pull_request:
   workflow_dispatch:
 
+# a tag push (v*) creates a draft GitHub Release with the installers attached
+permissions:
+  contents: write
+
+# a newer push to the same branch cancels the older run (saves runners, avoids macOS queueing twice)
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
   test:
     runs-on: ubuntu-22.04
@@ -63,8 +72,33 @@ jobs:
           cache: npm
       - run: npm ci
       - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           args: ${{ matrix.args }}
+          # only tag builds publish to a (draft) release; branch builds just keep artifacts
+          tagName: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+          releaseName: "git-tools ${{ github.ref_name }}"
+          releaseDraft: true
+          prerelease: false
+          releaseBody: |
+            IntelliJ-style Git client for macOS, Windows and Linux. See the README for features.
+
+            ## Download
+            - **macOS** (Apple Silicon and Intel): `git-tools_*_universal.dmg`
+            - **Windows**: `git-tools_*_x64-setup.exe` or `git-tools_*_x64_en-US.msi`
+            - **Linux**: `git-tools_*_amd64.AppImage` or `git-tools_*_amd64.deb`
+
+            Requires `git` 2.30+ on your PATH.
+
+            ## First launch (unsigned builds)
+            These builds are not code-signed yet.
+            - **macOS**: if it says the app can't be opened, right-click the app → **Open**, or run
+              `xattr -dr com.apple.quarantine /Applications/git-tools.app`
+            - **Windows**: on the SmartScreen prompt choose **More info → Run anyway**
+            - **Linux (AppImage)**: `chmod +x git-tools_*.AppImage`
+
+            After installing, use **Install Command-line Launcher…** in the app to get the `git-tools` command.
       - uses: actions/upload-artifact@v4
         with:
           name: git-tools-${{ matrix.platform }}
