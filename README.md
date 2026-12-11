@@ -93,3 +93,7 @@ npm run tauri build                                # installer for the current O
 ```
 
 Build output goes to `src-tauri/target/release/bundle/`. On GitHub, `.github/workflows/build.yml` builds installers for macOS, Windows and Linux.
+
+## License
+
+[MIT](LICENSE). Third-party components bundled in the app are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

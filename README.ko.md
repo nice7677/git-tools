@@ -93,3 +93,7 @@ npm run tauri build                                # 현재 OS용 설치 파일 
 ```
 
 빌드 결과물은 `src-tauri/target/release/bundle/` 아래에 생깁니다. GitHub에서는 `.github/workflows/build.yml`이 macOS, Windows, Linux용 설치 파일을 만듭니다.
+
+## 라이선스
+
+[MIT](LICENSE). 앱에 포함된 오픈소스 구성요소는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 있습니다.
