@@ -8,6 +8,7 @@ pub const FORMAT: &str = "--format=%H%x1f%h%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%D%x1f
 
 /// Load the whole (filtered) history in topological order.
 pub fn load_log(repo: &Path, filter: &LogFilter) -> GitResult<Vec<CommitInfo>> {
+    runner::plain(&[filter.branch.as_deref().unwrap_or_default().trim()])?;
     if !has_head(repo) && runner::run(repo, &["for-each-ref", "--count=1", "refs/"])?.trim().is_empty() {
         return Ok(vec![]);
     }
@@ -86,6 +87,7 @@ fn parse_refs(d: &str, remotes: &[String]) -> Vec<RefLabel> {
 
 /// Files changed by a commit (vs its first parent; root commits list everything as added).
 pub fn changed_files(repo: &Path, hash: &str) -> GitResult<Vec<FileChange>> {
+    runner::plain(&[hash])?;
     let parents = runner::run(repo, &["rev-list", "--parents", "-n", "1", hash])?;
     let n_parents = parents.split_whitespace().count().saturating_sub(1);
     let raw = if n_parents == 0 {
@@ -130,6 +132,7 @@ pub fn parse_name_status(raw: &[u8]) -> Vec<FileChange> {
 }
 
 pub fn reset(repo: &Path, hash: &str, mode: &str) -> GitResult<()> {
+    runner::plain(&[hash])?;
     let flag = match mode {
         "soft" => "--soft",
         "mixed" => "--mixed",
@@ -141,5 +144,6 @@ pub fn reset(repo: &Path, hash: &str, mode: &str) -> GitResult<()> {
 }
 
 pub fn checkout_revision(repo: &Path, hash: &str) -> GitResult<()> {
+    runner::plain(&[hash])?;
     runner::run(repo, &["checkout", "-q", "--detach", hash]).map(|_| ())
 }

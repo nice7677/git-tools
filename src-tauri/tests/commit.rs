@@ -135,3 +135,96 @@ fn delete_unversioned_removes_file_but_rejects_escape() {
     assert!(!r.path().join("junk.txt").exists());
     assert!(delete_unversioned(r.path(), &["../outside.txt".into()]).is_err());
 }
+
+/// As a pattern `[id].tsx` matches `i.tsx`, `*.tsx` both.
+fn bracket_repo(name: &str) -> TestRepo {
+    let r = TestRepo::new();
+    for f in [name, "pages/i.tsx"] {
+        r.write(f, "old\n");
+    }
+    r.commit_all("init");
+    for f in [name, "pages/i.tsx"] {
+        r.write(f, "new\n");
+    }
+    r
+}
+
+#[cfg(unix)]
+const ODD_NAMES: [&str; 4] = ["pages/[id].tsx", "pages/*.tsx", "pages/?.tsx", ":(glob)pages/*.tsx"];
+#[cfg(not(unix))]
+const ODD_NAMES: [&str; 1] = ["pages/[id].tsx"];
+
+#[test]
+fn rollback_takes_a_name_literally() {
+    for name in ODD_NAMES {
+        let r = bracket_repo(name);
+        rollback(r.path(), &[change(&status(r.path()).unwrap(), name)]).unwrap();
+        assert_eq!(r.read(name), "old\n");
+        assert_eq!(r.read("pages/i.tsx"), "new\n", "{name}: a file that was not selected lost its changes");
+    }
+}
+
+#[test]
+fn rollback_of_an_added_file_takes_its_name_literally() {
+    let r = bracket_repo("x");
+    r.write("pages/[id].tsx", "added\n");
+    r.git(&["add", "--", ":(literal)pages/[id].tsx"]);
+    rollback(r.path(), &[change(&status(r.path()).unwrap(), "pages/[id].tsx")]).unwrap();
+    assert_eq!(r.git(&["ls-files", "pages/i.tsx"]).trim(), "pages/i.tsx", "a file that was not selected is no longer tracked");
+}
+
+#[test]
+fn commit_takes_a_name_literally() {
+    for amend in [false, true] {
+        for name in ODD_NAMES {
+            let r = bracket_repo(name);
+            commit(r.path(), "one", &[name.into()], amend).unwrap();
+            let left: Vec<String> = status(r.path()).unwrap().into_iter().map(|c| c.path).collect();
+            assert_eq!(left, ["pages/i.tsx"], "{name}: a file that was not selected was committed");
+        }
+    }
+}
+
+#[test]
+fn add_takes_a_name_literally() {
+    let r = bracket_repo("x");
+    r.write("pages/[a].tsx", "x\n");
+    r.write("pages/a.tsx", "x\n");
+    add_to_vcs(r.path(), &["pages/[a].tsx".into()]).unwrap();
+    let s = status(r.path()).unwrap();
+    assert_eq!(change(&s, "pages/[a].tsx").kind, ChangeKind::Added);
+    assert_eq!(change(&s, "pages/a.tsx").kind, ChangeKind::Unversioned);
+}
+
+#[test]
+fn commit_during_a_merge_takes_a_name_literally() {
+    let r = bracket_repo("pages/[id].tsx");
+    r.commit_all("ours");
+    r.git(&["checkout", "-q", "-b", "feat", "HEAD~1"]);
+    r.write("other", "x");
+    r.commit_all("theirs");
+    r.git(&["merge", "-q", "--no-commit", "main"]);
+    for f in ["pages/[id].tsx", "pages/i.tsx"] {
+        r.write(f, "newer\n");
+    }
+    commit(r.path(), "merged", &["pages/[id].tsx".into()], false).unwrap();
+    let left: Vec<String> = status(r.path()).unwrap().into_iter().map(|c| c.path).collect();
+    assert_eq!(left, ["pages/i.tsx"]);
+}
+
+/// Hooks such as lint-staged use patterns of their own; how we pass a path must not change them.
+#[cfg(unix)]
+#[test]
+fn hooks_can_still_use_patterns() {
+    use std::os::unix::fs::PermissionsExt;
+    let r = bracket_repo("pages/[id].tsx");
+    let hook = r.path().join(".git/hooks/pre-commit");
+    std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    std::fs::write(&hook, "#!/bin/sh\ngit diff --cached --name-only -- '*.tsx' > .git/seen\n").unwrap();
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    commit(r.path(), "one", &["pages/[id].tsx".into()], false).unwrap();
+    assert_eq!(r.read(".git/seen").trim(), "pages/[id].tsx");
+    std::fs::remove_file(r.path().join(".git/seen")).unwrap();
+    git_tools_lib::git::partial::commit_partial(r.path(), "two", false, &["pages/i.tsx".into()], &[]).unwrap();
+    assert_eq!(r.read(".git/seen").trim(), "pages/i.tsx", "commit of selected changes");
+}

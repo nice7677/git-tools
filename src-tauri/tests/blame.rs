@@ -42,3 +42,12 @@ fn blame_korean_path() {
     assert_eq!(b.len(), 1);
     assert_eq!(b[0].summary, "한글");
 }
+
+#[test]
+fn blame_takes_a_name_literally() {
+    let r = TestRepo::new();
+    r.write("i.txt", "a\nb\n");
+    r.write("[id].txt", "only\n");
+    r.commit_all("one");
+    assert_eq!(blame(r.path(), "[id].txt").unwrap().len(), 1);
+}

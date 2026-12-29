@@ -36,6 +36,7 @@ fn is_ancestor(repo: &Path, a: &str, b: &str) -> GitResult<bool> {
 
 /// Commits from `from` (inclusive) up to HEAD, oldest first.
 pub fn rebase_todo(repo: &Path, from: &str) -> GitResult<Vec<CommitInfo>> {
+    runner::plain(&[from])?;
     let from_hash = runner::run(repo, &["rev-parse", "--verify", "-q", &format!("{from}^{{commit}}")])
         .map_err(|_| GitError::Other(format!("Unknown revision '{from}'")))?
         .trim()

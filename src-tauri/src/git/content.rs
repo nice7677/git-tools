@@ -24,6 +24,7 @@ pub fn file_content(repo: &Path, rev: Option<&str>, path: &str) -> GitResult<Fil
             std::fs::read(&full)?
         }
         Some(rev) => {
+            runner::plain(&[rev])?;
             let spec = format!("{rev}:{path}");
             let size = match runner::run(repo, &["cat-file", "-s", &spec]) {
                 Ok(s) => s.trim().parse::<u64>().unwrap_or(0),

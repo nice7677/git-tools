@@ -1,4 +1,4 @@
-use super::runner;
+use super::runner::{self, run_with_paths};
 use super::status::status;
 use super::types::{ChangeKind, FileChange};
 use crate::error::{GitError, GitResult};
@@ -9,13 +9,6 @@ pub fn has_head(repo: &Path) -> bool {
     runner::run(repo, &["rev-parse", "--verify", "-q", "HEAD"]).is_ok()
 }
 
-
-fn run_with_paths(repo: &Path, head: &[&str], paths: &[String]) -> GitResult<String> {
-    let mut args: Vec<&str> = head.to_vec();
-    args.push("--");
-    args.extend(paths.iter().map(|s| s.as_str()));
-    runner::run(repo, &args)
-}
 
 /// Commit exactly `paths` (IntelliJ model: no visible staging area).
 /// Other files' index state is left untouched. Returns the new HEAD hash.

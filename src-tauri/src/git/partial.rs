@@ -131,7 +131,7 @@ pub fn parse_hunks(diff: &str) -> Vec<Hunk> {
 /// Run git with literal pathspecs, optionally against another index file and with stdin data.
 fn git(repo: &Path, index: Option<&Path>, args: &[&str], stdin: Option<&[u8]>) -> GitResult<Vec<u8>> {
     let mut c = runner::command(repo);
-    c.env("GIT_LITERAL_PATHSPECS", "1").args(args).stdout(Stdio::piped()).stderr(Stdio::piped());
+    c.args(args).stdout(Stdio::piped()).stderr(Stdio::piped());
     if let Some(i) = index {
         c.env("GIT_INDEX_FILE", i);
     }
@@ -163,15 +163,14 @@ fn git(repo: &Path, index: Option<&Path>, args: &[&str], stdin: Option<&[u8]>) -
 }
 
 fn git_with_paths(repo: &Path, index: Option<&Path>, head: &[&str], paths: &[String]) -> GitResult<Vec<u8>> {
-    let mut args: Vec<&str> = head.to_vec();
-    args.push("--");
-    args.extend(paths.iter().map(|s| s.as_str()));
+    let paths: Vec<String> = paths.iter().map(|p| runner::literal(p)).collect();
+    let args: Vec<&str> = head.iter().copied().chain(["--"]).chain(paths.iter().map(String::as_str)).collect();
     git(repo, index, &args, None)
 }
 
 /// Hunks of `path`, working tree vs HEAD.
 pub fn file_hunks(repo: &Path, path: &str) -> GitResult<Vec<Hunk>> {
-    let out = git(repo, None, &["diff", "HEAD", "--no-color", "--no-ext-diff", "--no-textconv", "-U3", "--", path], None)?;
+    let out = git(repo, None, &["diff", "HEAD", "--no-color", "--no-ext-diff", "--no-textconv", "-U3", "--", &runner::literal(path)], None)?;
     let text = String::from_utf8(out).map_err(|_| GitError::Other(format!("{path} is not UTF-8 text; select changes is not supported for it")))?;
     Ok(parse_hunks(&text))
 }

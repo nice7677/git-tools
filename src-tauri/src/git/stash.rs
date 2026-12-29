@@ -74,6 +74,7 @@ pub fn stash_save(repo: &Path, message: Option<&str>, include_untracked: bool) -
 
 /// Apply (or pop) a stash. Conflicts are not an error: the output is returned and status shows them.
 pub fn stash_apply(repo: &Path, reference: &str, pop: bool) -> GitResult<String> {
+    runner::plain(&[reference])?;
     let args = [if pop { "pop" } else { "apply" }, reference];
     let out = runner::command(repo).arg("stash").args(args).output()?;
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
@@ -85,6 +86,7 @@ pub fn stash_apply(repo: &Path, reference: &str, pop: bool) -> GitResult<String>
 }
 
 pub fn stash_drop(repo: &Path, reference: &str) -> GitResult<()> {
+    runner::plain(&[reference])?;
     runner::run(repo, &["stash", "drop", "-q", reference]).map(|_| ())
 }
 
@@ -93,6 +95,7 @@ pub fn stash_clear(repo: &Path) -> GitResult<()> {
 }
 
 pub fn stash_files(repo: &Path, hash: &str) -> GitResult<Vec<StashFile>> {
+    runner::plain(&[hash])?;
     let p1 = format!("{hash}^1");
     let raw = runner::run_bytes(repo, &["diff", "-M", "--name-status", "-z", &p1, hash])?;
     let mut out: Vec<StashFile> = parse_name_status(&raw).into_iter().map(|change| StashFile { change, untracked: false }).collect();

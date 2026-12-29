@@ -46,6 +46,7 @@ pub fn list_tags(repo: &Path) -> GitResult<Vec<TagInfo>> {
 
 /// Lightweight tag, or annotated when `message` is given.
 pub fn create_tag(repo: &Path, name: &str, target: &str, message: Option<&str>) -> GitResult<()> {
+    runner::plain(&[name, target])?;
     match message.filter(|m| !m.trim().is_empty()) {
         Some(m) => runner::run(repo, &["tag", "-a", "-m", m, name, target]),
         None => runner::run(repo, &["tag", name, target]),
@@ -54,10 +55,12 @@ pub fn create_tag(repo: &Path, name: &str, target: &str, message: Option<&str>) 
 }
 
 pub fn delete_tag(repo: &Path, name: &str) -> GitResult<()> {
+    runner::plain(&[name])?;
     runner::run(repo, &["tag", "-d", name]).map(|_| ())
 }
 
 pub fn push_tag(repo: &Path, remote: &str, name: &str, on_line: impl FnMut(&str, bool)) -> GitResult<()> {
     let spec = format!("refs/tags/{name}:refs/tags/{name}");
-    runner::run_streaming(repo, &["push", "--progress", remote, &spec], on_line)
+    let safe = super::remote::check_push(repo, remote)?;
+    runner::run_streaming(repo, &[safe, &["push", "--progress", remote, &spec]].concat(), on_line)
 }

@@ -80,6 +80,7 @@ fn parse_history(raw: &[u8], path: &str, remotes: &[String]) -> Vec<FileRevision
 
 /// Compare two revisions (branches): commits on each side only, and the files that differ between the tips.
 pub fn compare_branches(repo: &Path, a: &str, b: &str) -> GitResult<BranchComparison> {
+    runner::plain(&[a, b])?;
     let remotes = remotes(repo)?;
     let commits = |range: String| -> GitResult<Vec<CommitInfo>> {
         let raw = runner::run(repo, &["log", FORMAT, &range, "--"])?;

@@ -66,7 +66,7 @@ pub fn conflict_versions(repo: &Path, path: &str) -> GitResult<ConflictVersions>
 pub fn resolve_conflict(repo: &Path, path: &str, content: &str) -> GitResult<()> {
     check_path(path)?;
     std::fs::write(repo.join(path), content)?;
-    runner::run(repo, &["add", "--", path]).map(|_| ())
+    runner::run(repo, &["add", "--", &runner::literal(path)]).map(|_| ())
 }
 
 /// Resolve files by taking one side entirely ("ours" or "theirs"); a side that deleted the file deletes it.
@@ -78,11 +78,12 @@ pub fn accept_side(repo: &Path, paths: &[String], side: &str) -> GitResult<()> {
     };
     for p in paths {
         check_path(p)?;
+        let spec = runner::literal(p);
         if stage(repo, n, p).is_some() {
-            runner::run(repo, &["checkout", &format!("--{side}"), "--", p])?;
-            runner::run(repo, &["add", "--", p])?;
+            runner::run(repo, &["checkout", &format!("--{side}"), "--", &spec])?;
+            runner::run(repo, &["add", "--", &spec])?;
         } else {
-            runner::run(repo, &["rm", "-q", "--ignore-unmatch", "--", p])?;
+            runner::run(repo, &["rm", "-q", "--ignore-unmatch", "--", &spec])?;
         }
     }
     Ok(())

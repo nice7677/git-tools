@@ -102,3 +102,59 @@ fn conflict_sides_report_per_side_status() {
     assert_eq!((get("gone.txt").ours, get("gone.txt").theirs), (SideStatus::Modified, SideStatus::Deleted));
     assert_eq!((get("added.txt").ours, get("added.txt").theirs), (SideStatus::Added, SideStatus::Added));
 }
+
+/// Both `[id].txt` and `i.txt` are in conflict; as a pattern the first name matches the second.
+fn bracket_conflict() -> TestRepo {
+    let r = TestRepo::new();
+    let all = |r: &TestRepo, text: &str| ["[id].txt", "i.txt"].iter().for_each(|f| r.write(f, text));
+    all(&r, "base\n");
+    r.commit_all("base");
+    r.git(&["checkout", "-q", "-b", "feat"]);
+    all(&r, "theirs\n");
+    r.commit_all("theirs");
+    r.git(&["checkout", "-q", "main"]);
+    all(&r, "ours\n");
+    r.commit_all("ours");
+    let _ = std::process::Command::new("git").args(["merge", "feat"]).current_dir(r.path()).output();
+    r
+}
+
+fn still_conflicted(r: &TestRepo) -> Vec<String> {
+    let all = git_tools_lib::git::status::status(r.path()).unwrap();
+    all.into_iter().filter(|c| c.kind == git_tools_lib::git::types::ChangeKind::Conflicted).map(|c| c.path).collect()
+}
+
+#[test]
+fn accept_side_takes_a_name_literally() {
+    for side in ["ours", "theirs"] {
+        let r = bracket_conflict();
+        accept_side(r.path(), &["[id].txt".into()], side).unwrap();
+        assert_eq!(still_conflicted(&r), ["i.txt"], "accept {side}");
+        assert!(r.read("i.txt").contains("<<<<<<<"), "{}", r.read("i.txt"));
+    }
+}
+
+#[test]
+fn resolve_takes_a_name_literally() {
+    let r = bracket_conflict();
+    resolve_conflict(r.path(), "[id].txt", "done\n").unwrap();
+    assert_eq!(still_conflicted(&r), ["i.txt"]);
+}
+
+#[test]
+fn accept_a_deletion_takes_a_name_literally() {
+    let r = TestRepo::new();
+    for f in ["[id].txt", "i.txt"] {
+        r.write(f, "base\n");
+    }
+    r.commit_all("base");
+    r.git(&["checkout", "-q", "-b", "feat"]);
+    std::fs::remove_file(r.path().join("[id].txt")).unwrap();
+    r.commit_all("theirs");
+    r.git(&["checkout", "-q", "main"]);
+    r.write("[id].txt", "ours\n");
+    r.commit_all("ours");
+    let _ = std::process::Command::new("git").args(["merge", "feat"]).current_dir(r.path()).output();
+    accept_side(r.path(), &["[id].txt".into()], "theirs").unwrap();
+    assert!(r.path().join("i.txt").exists(), "a file that was not selected was deleted");
+}

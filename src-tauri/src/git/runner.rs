@@ -43,6 +43,11 @@ pub fn command(repo: &Path) -> Command {
         .env("GIT_SEQUENCE_EDITOR", "true")
         .env("GIT_MERGE_AUTOEDIT", "no")
         .env("GIT_OPTIONAL_LOCKS", "0")
+        // `literal` needs the usual meaning of pathspecs
+        .env_remove("GIT_LITERAL_PATHSPECS")
+        .env_remove("GIT_GLOB_PATHSPECS")
+        .env_remove("GIT_NOGLOB_PATHSPECS")
+        .env_remove("GIT_ICASE_PATHSPECS")
         .env("LC_ALL", "C")
         .env("LANG", "C")
         .args(["-c", "core.quotepath=false", "-c", "color.ui=false"])
@@ -53,6 +58,28 @@ pub fn command(repo: &Path) -> Command {
         c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
     c
+}
+
+/// Refuses names (of branches, remotes, tags, revisions) that git would read as options. Git creates no such names
+/// itself, but a repository can contain them.
+pub fn plain(names: &[&str]) -> GitResult<()> {
+    match names.iter().find(|n| n.starts_with('-')) {
+        Some(n) => Err(GitError::Other(format!("“{n}” begins with a dash, so Git would take it for an option. Nothing was done."))),
+        None => Ok(()),
+    }
+}
+
+/// `path` as a pathspec that matches this file only: `[id].tsx` is a name here, not a pattern for `i.tsx`.
+/// (`GIT_LITERAL_PATHSPECS` would also reach the hooks, which may use patterns.)
+pub fn literal(path: &str) -> String {
+    format!(":(literal){path}")
+}
+
+/// Run git with `head`, `--` and `paths`, each taken literally.
+pub fn run_with_paths(repo: &Path, head: &[&str], paths: &[String]) -> GitResult<String> {
+    let paths: Vec<String> = paths.iter().map(|p| literal(p)).collect();
+    let args: Vec<&str> = head.iter().copied().chain(["--"]).chain(paths.iter().map(String::as_str)).collect();
+    run(repo, &args)
 }
 
 fn fail(args: &[&str], code: Option<i32>, stderr: &[u8]) -> GitError {

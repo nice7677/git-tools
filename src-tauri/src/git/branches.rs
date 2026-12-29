@@ -89,12 +89,14 @@ pub fn remotes(repo: &Path) -> GitResult<Vec<String>> {
 
 /// Checkout a branch. For a remote branch, switch to (or create) the local tracking branch.
 pub fn checkout(repo: &Path, name: &str, is_remote: bool) -> GitResult<()> {
+    runner::plain(&[name])?;
     if is_remote {
         let remote = remotes(repo)?.into_iter().find(|r| name.starts_with(&format!("{r}/")));
         let local = match &remote {
             Some(r) => &name[r.len() + 1..],
             None => name,
         };
+        runner::plain(&[local])?;
         let exists = runner::run(repo, &["rev-parse", "--verify", "-q", &format!("refs/heads/{local}")]).is_ok();
         if exists {
             runner::run(repo, &["checkout", "-q", local])?;
@@ -108,6 +110,7 @@ pub fn checkout(repo: &Path, name: &str, is_remote: bool) -> GitResult<()> {
 }
 
 pub fn create_branch(repo: &Path, name: &str, start_point: Option<&str>, checkout: bool) -> GitResult<()> {
+    runner::plain(&[name, start_point.unwrap_or_default()])?;
     let mut args = if checkout { vec!["checkout", "-q", "-b", name] } else { vec!["branch", name] };
     if let Some(s) = start_point {
         args.push(s);
@@ -116,16 +119,19 @@ pub fn create_branch(repo: &Path, name: &str, start_point: Option<&str>, checkou
 }
 
 pub fn delete_branch(repo: &Path, name: &str, force: bool) -> GitResult<()> {
+    runner::plain(&[name])?;
     runner::run(repo, &["branch", if force { "-D" } else { "-d" }, name]).map(|_| ())
 }
 
 pub fn rename_branch(repo: &Path, old: &str, new: &str) -> GitResult<()> {
+    runner::plain(&[old, new])?;
     runner::run(repo, &["branch", "-m", old, new]).map(|_| ())
 }
 
 /// Merge `name` into the current branch. A conflicted merge is not an error: the output is
 /// returned and the conflicts show up in `status`.
 pub fn merge_into_current(repo: &Path, name: &str) -> GitResult<String> {
+    runner::plain(&[name])?;
     super::ops::ensure_no_operation(repo)?;
     let out = runner::command(repo).args(["merge", "--no-edit", name]).output()?;
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));

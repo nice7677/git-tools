@@ -30,6 +30,9 @@ fn ref_exists(repo: &Path, r: &str) -> bool {
 }
 
 fn describe(repo: &Path, rev: &str) -> String {
+    if runner::plain(&[rev]).is_err() {
+        return rev.to_string();
+    }
     let name = runner::run(repo, &["name-rev", "--name-only", "--no-undefined", "--exclude=refs/tags/*", rev]).map(|s| s.trim().to_string()).unwrap_or_default();
     let name = name.trim_start_matches("remotes/").to_string();
     if name.is_empty() || name.contains('~') || name.contains('^') {
@@ -115,11 +118,13 @@ fn is_merge_commit(repo: &Path, hash: &str) -> GitResult<bool> {
 }
 
 pub fn rebase(repo: &Path, onto: &str) -> GitResult<String> {
+    runner::plain(&[onto])?;
     ensure_no_operation(repo)?;
     run_allow_conflict(repo, &["rebase", onto])
 }
 
 pub fn cherry_pick(repo: &Path, hash: &str) -> GitResult<String> {
+    runner::plain(&[hash])?;
     ensure_no_operation(repo)?;
     if is_merge_commit(repo, hash)? {
         run_allow_conflict(repo, &["cherry-pick", "-m", "1", hash])
@@ -129,6 +134,7 @@ pub fn cherry_pick(repo: &Path, hash: &str) -> GitResult<String> {
 }
 
 pub fn revert(repo: &Path, hash: &str) -> GitResult<String> {
+    runner::plain(&[hash])?;
     ensure_no_operation(repo)?;
     if is_merge_commit(repo, hash)? {
         run_allow_conflict(repo, &["revert", "--no-edit", "-m", "1", hash])
