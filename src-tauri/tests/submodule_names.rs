@@ -16,7 +16,7 @@ fn a_submodule_with_an_option_for_a_name_does_not_start_git_without_end() {
     }
     let me = std::env::current_exe().unwrap();
     let mut child = Command::new("sh")
-        .args(["-c", "ulimit -u $(( $(ps -x -U $(id -u) -o pid= | wc -l) + 150 )) && exec \"$0\" --nocapture"])
+        .args(["-c", "n=$(( $(ps -A -o pid= | wc -l) + $(ls -d /proc/[0-9]*/task/* 2>/dev/null | wc -l) + 150 )); { ulimit -u $n 2>/dev/null || ulimit -p $n; } && exec \"$0\" --nocapture"])
         .arg(me)
         .env(INNER, "1")
         .stdin(Stdio::null())
