@@ -46,7 +46,8 @@ pub fn list_tags(repo: &Path) -> GitResult<Vec<TagInfo>> {
 
 /// Lightweight tag, or annotated when `message` is given.
 pub fn create_tag(repo: &Path, name: &str, target: &str, message: Option<&str>) -> GitResult<()> {
-    runner::plain(&[name, target])?;
+    runner::plain_new(name)?;
+    runner::plain(&[target])?;
     match message.filter(|m| !m.trim().is_empty()) {
         Some(m) => runner::run(repo, &["tag", "-a", "-m", m, name, target]),
         None => runner::run(repo, &["tag", name, target]),

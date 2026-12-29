@@ -6,14 +6,21 @@ import type { ConflictVersions } from "../../api/types";
 import { Icon } from "../../components/Icon";
 import { confirmDialog, useStore } from "../../store";
 import { languageForPath, monaco } from "../diff/monacoSetup";
-import { chosenText, Choice, parseDiff3, resultText } from "./diff3";
+import { chosenText, Choice, parseDiff3, resultText, Segment, withFileEnds } from "./diff3";
+import { forEditor, restoreEndings } from "./lineEndings";
 import { sideLabels } from "./opActions";
 import { useEditorTheme } from "../../theme/theme";
 
 const EDITOR_OPTS: editor.IStandaloneEditorConstructionOptions = {
   fontFamily: "JetBrains Mono, SF Mono, Menlo, Consolas, monospace", fontSize: 13, lineHeight: 20,
   minimap: { enabled: false }, scrollBeyondLastLine: false, automaticLayout: true, glyphMargin: false, stickyScroll: { enabled: false },
+  // or it offers to remove characters that are part of the file
+  unusualLineTerminators: "off",
 };
+
+const editableSides = (s: { ours: string; base: string; theirs: string }) => ({ ours: forEditor(s.ours), base: forEditor(s.base), theirs: forEditor(s.theirs) });
+const editableSegment = (s: Segment): Segment =>
+  s.kind === "common" ? { ...s, text: forEditor(s.text) } : { kind: s.kind, ...editableSides(s), atEnd: s.atEnd && editableSides(s.atEnd) };
 
 export function MergeWindow() {
   const path = useStore((s) => s.mergeFile);
@@ -40,10 +47,14 @@ export function MergeWindow() {
     api.conflictVersions(repo, path).then(setV).catch((e) => setErr(errText(e)));
   }, [path, repo]);
 
-  const segments = useMemo(() => (v ? parseDiff3(v.merged) : []), [v]);
+  /** with the line endings of the file; the editor gets `editable` */
+  const segments = useMemo(() => (v ? withFileEnds(parseDiff3(v.merged), v) : []), [v]);
   const conflicts = useMemo(() => segments.filter((s) => s.kind === "conflict") as Extract<(typeof segments)[number], { kind: "conflict" }>[], [segments]);
-  const initial = useMemo(() => resultText(segments, conflicts.map(() => null)), [segments, conflicts]);
-  useEffect(() => { setResolved(conflicts.map(() => false)); }, [conflicts]);
+  const editable = useMemo(() => segments.map(editableSegment), [segments]);
+  const editableConflicts = useMemo(() => editable.filter((s) => s.kind === "conflict"), [editable]);
+  const initial = useMemo(() => resultText(editable, conflicts.map(() => null)), [editable, conflicts]);
+  const choices = useRef<Choice[]>([]);
+  useEffect(() => { setResolved(conflicts.map(() => false)); choices.current = conflicts.map(() => null); }, [conflicts]);
   const resolvedRef = useRef<boolean[]>([]);
   resolvedRef.current = resolved;
 
@@ -88,7 +99,7 @@ export function MergeWindow() {
   };
 
   const highlightSides = (i: number) => {
-    const c = conflicts[i];
+    const c = editableConflicts[i];
     if (!c) return;
     const mark = (ed: editor.IStandaloneCodeEditor | null, text: string, key: "l" | "r") => {
       const model = ed?.getModel();
@@ -101,8 +112,8 @@ export function MergeWindow() {
       sideDecos.current[key] = ed.createDecorationsCollection([{ range, options: { isWholeLine: true, className: "merge-side" } }]);
       ed.revealLineInCenter(a.lineNumber);
     };
-    mark(left.current, c.ours, "l");
-    mark(right.current, c.theirs, "r");
+    mark(left.current, chosenText(c, "ours"), "l");
+    mark(right.current, chosenText(c, "theirs"), "r");
   };
 
   const go = (i: number) => {
@@ -118,9 +129,10 @@ export function MergeWindow() {
     const ed = center.current, model = ed?.getModel();
     const r = trackRange(current);
     if (!ed || !model || !r) return;
-    const text = chosenText(conflicts[current], choice);
+    const text = chosenText(editableConflicts[current], choice);
     const from = model.getOffsetAt(r.getStartPosition());
     ed.executeEdits("merge", [{ range: r, text }]);
+    choices.current[current] = choice;
     const a = model.getPositionAt(from), b = model.getPositionAt(from + text.length);
     decoIds.current = model.deltaDecorations(decoIds.current, decoIds.current.map((_, i) => ({
       range: i === current ? new monaco.Range(a.lineNumber, a.column, b.lineNumber, b.column) : (trackRange(i) ?? new monaco.Range(1, 1, 1, 1)),
@@ -141,7 +153,10 @@ export function MergeWindow() {
   };
 
   const save = async () => {
-    const content = center.current?.getValue() ?? "";
+    const model = center.current?.getModel();
+    if (!v || !model) return;
+    const edited = model.getValue(monaco.editor.EndOfLinePreference.LF, true);
+    const content = restoreEndings(edited, resultText(segments, choices.current).text, [v.ours ?? "", v.theirs ?? "", v.base ?? ""]);
     const left = resolved.filter((x) => !x).length;
     if (left > 0 && !await confirmDialog("Unresolved Conflicts", `${left} conflict${left === 1 ? " is" : "s are"} not resolved yet (they keep the base text).\nSave the result and mark the file as resolved?`, { okLabel: "Save and Finish" })) return;
     try { await api.resolveConflict(repo, path, content); notify("success", `Resolved ${path}`); close(); } catch (e) { notify("error", "Save failed", errText(e)); }
@@ -174,17 +189,19 @@ export function MergeWindow() {
         {err ? <div style={{ padding: 16, color: "var(--error)" }}>{err}</div> : !v ? <div className="muted" style={{ padding: 16 }}>Loading…</div> : (
           <div style={{ flex: 1, display: "flex", minHeight: 0 }}
             onKeyDown={(e) => { if (e.key === "F7") { e.preventDefault(); go(current + (e.shiftKey ? -1 : 1)); } }}>
-            {column(labels.ours, <Editor theme={editorTheme} language={lang} value={v.ours ?? ""} options={{ ...EDITOR_OPTS, readOnly: true }} onMount={(e) => { left.current = e; highlightSides(0); }} />)}
+            {column(labels.ours, <Editor theme={editorTheme} language={lang} value={forEditor(v.ours ?? "")} options={{ ...EDITOR_OPTS, readOnly: true }} onMount={(e) => { left.current = e; highlightSides(0); }} />)}
             {column("Result", <Editor theme={editorTheme} language={lang} defaultValue={initial.text} options={EDITOR_OPTS}
               onMount={(e) => {
                 center.current = e;
+                // the default differs by system for a text of one line
+                e.getModel()?.setEOL(monaco.editor.EndOfLineSequence.LF);
                 initTracking();
                 const res = conflicts.map(() => false);
                 refreshVisual(res);
                 e.onDidChangeModelContent(() => refreshVisual(resolvedRef.current));
                 setTimeout(() => go(0), 50);
               }} />)}
-            {column(labels.theirs, <Editor theme={editorTheme} language={lang} value={v.theirs ?? ""} options={{ ...EDITOR_OPTS, readOnly: true }} onMount={(e) => { right.current = e; highlightSides(0); }} />)}
+            {column(labels.theirs, <Editor theme={editorTheme} language={lang} value={forEditor(v.theirs ?? "")} options={{ ...EDITOR_OPTS, readOnly: true }} onMount={(e) => { right.current = e; highlightSides(0); }} />)}
           </div>
         )}
         <div style={{ height: 48, display: "flex", alignItems: "center", gap: 8, padding: "0 12px", borderTop: "1px solid var(--border)" }}>

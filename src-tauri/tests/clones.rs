@@ -110,7 +110,7 @@ type Make = fn(&Place) -> (PathBuf, &'static str, String);
 #[test]
 fn a_committed_folder_is_not_used_as_a_remote() {
     let bad = std::sync::Mutex::new(vec![]);
-    let cases: [(&str, Make); 9] = [
+    let cases: [(&str, Make); 11] = [
         ("the clone itself", |p| {
             p.origin("a", Some("inner.git"), &[]);
             let a = p.clone("a.git", "a", &[]);
@@ -168,6 +168,23 @@ fn a_committed_folder_is_not_used_as_a_remote() {
             let w = p.path("w");
             git_in(&a, &["worktree", "add", "-q", "-b", "w", &w]);
             (a, "main", format!("{w}/inner.git"))
+        }),
+        ("before the first checkout is complete", |p| {
+            p.origin("a", Some("inner.git"), &[]);
+            p.origin("b", None, &[]);
+            let a = p.clone("a.git", "a", &["--no-checkout"]);
+            git_in(&a, &["restore", "--source=HEAD", "--worktree", "."]);
+            let _ = std::fs::remove_file(a.join(".git/index"));
+            (p.clone("b.git", "b", &[]), "main", "../a/inner.git".into())
+        }),
+        ("by the number of the folder", |p| {
+            use std::os::unix::fs::MetadataExt;
+            p.origin("a", Some("inner.git"), &[]);
+            let a = p.clone("a.git", "a", &[]);
+            let m = a.join("inner.git").metadata().unwrap();
+            let by_number = format!("/.vol/{}/{}", m.dev(), m.ino());
+            let url = if Path::new(&by_number).exists() { by_number } else { "./inner.git".into() };
+            (a, "main", url)
         }),
         ("through a link outside", |p| {
             p.origin("a", Some("inner.git"), &[]);
@@ -405,7 +422,14 @@ fn a_refusal_says_what_to_do() {
     r.git(&["update-ref", "refs/heads/-x", "HEAD"]);
     let e = git::branches::delete_branch(r.path(), "-x", false).unwrap_err().to_string();
     assert!(e.contains("git branch -m -- '-x' new-name"), "{e}");
+    for new in [git::branches::create_branch(r.path(), "-y", None, false), git::branches::rename_branch(r.path(), "main", "-y"), tags::create_tag(r.path(), "-y", "HEAD", None)] {
+        assert!(new.unwrap_err().to_string().contains("Choose a name that begins with something else"));
+    }
+    r.git(&["config", "remote.-r.url", "/nowhere"]);
+    let e = remote::push(r.path(), "main", "-r", false, false, false, |_, _| {}).unwrap_err().to_string();
+    assert!(e.contains("git remote rename -- '-r' new-name"), "{e}");
     // and that works
+    r.git(&["remote", "rename", "--", "-r", "new-name"]);
     r.git(&["branch", "-m", "--", "-x", "new-name"]);
     r.git(&["remote", "add", "in", "./in.git"]);
     let e = remote::push(r.path(), "main", "in", false, false, false, |_, _| {}).unwrap_err().to_string();

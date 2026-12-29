@@ -241,3 +241,36 @@ fn a_line_break_in_any_address_is_refused() {
     set(&r, &[("remote.origin.url", away.path().to_str().unwrap()), ("branch.a.remote.description", "x\n")]);
     remote::push(r.path(), "main", "origin", false, false, false, |_, _| {}).unwrap();
 }
+
+/// The command in a refusal does what it says, for the remote that was refused.
+#[test]
+fn the_command_in_a_refusal_works() {
+    type Case = (&'static str, &'static [(&'static str, &'static str)], bool);
+    let cases: [Case; 7] = [
+        ("the remote of the branch", &[("remote.up's.url", "./in.git"), ("branch.main.remote", "up's"), ("remote.origin.url", "/nowhere")], true),
+        ("the only one", &[("remote.up.url", "./in.git")], true),
+        ("origin", &[("remote.a.url", "/nowhere"), ("remote.origin.url", "./in.git")], true),
+        ("the same address twice", &[("remote.a.url", "./in.git"), ("remote.b.url", "./in.git"), ("branch.main.remote", "b")], true),
+        ("an address in the branch", &[("remote.a.url", "/nowhere"), ("branch.main.remote", "./in.git")], true),
+        ("a push", &[("remote.origin.url", "./in.git")], false),
+        ("a push with an address of its own", &[("remote.origin.url", "/nowhere"), ("remote.origin.pushurl", "./in.git")], false),
+    ];
+    for (case, settings, pull) in cases {
+        let r = TestRepo::new();
+        r.write("a", "1");
+        r.commit_all("one");
+        let away = TestRepo::bare();
+        r.git(&["push", "-q", away.path().to_str().unwrap(), "main"]);
+        r.git(&["init", "-q", "--bare", "in.git"]);
+        for (k, v) in settings {
+            r.git(&["config", k, v]);
+        }
+        r.git(&["config", "branch.main.merge", "refs/heads/main"]);
+        let act = || if pull { remote::pull(r.path(), false, |_, _| {}) } else { remote::push(r.path(), "main", "origin", false, false, false, |_, _| {}) };
+        let e = act().unwrap_err().to_string();
+        let command = e.rsplit_once(": git ").map(|(_, c)| format!("git {c}")).unwrap().replace("<new address>", away.path().to_str().unwrap());
+        let done = std::process::Command::new("sh").args(["-c", &command]).current_dir(r.path()).output().unwrap();
+        assert!(done.status.success(), "{case}: {command}: {}", String::from_utf8_lossy(&done.stderr));
+        act().unwrap_or_else(|e| panic!("{case}: {command}: {e}"));
+    }
+}

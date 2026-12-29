@@ -63,7 +63,8 @@ fn harmless(key: &str) -> bool {
     let name = key.rsplit('.').next().unwrap_or("");
     let plain = key.matches('.').count() == 1;
     match key.split('.').next().unwrap_or("") {
-        "user" | "branch" | "alias" | "color" | "advice" | "gui" | "init" => true,
+        "user" | "branch" | "alias" | "color" | "advice" | "gui" | "init" | "gitflow" => true,
+        "format" => name == "signoff",
         "core" => matches!(
             name,
             "repositoryformatversion" | "filemode" | "bare" | "logallrefupdates" | "ignorecase" | "precomposeunicode" | "symlinks" | "autocrlf" | "eol"
@@ -77,7 +78,7 @@ fn harmless(key: &str) -> bool {
         "extensions" => matches!(name, "objectformat" | "compatobjectformat" | "refstorage" | "worktreeconfig" | "noop" | "preciousobjects" | "relativeworktrees"),
         "pull" => matches!(name, "rebase" | "ff"),
         "push" => matches!(name, "default" | "followtags" | "autosetupremote"),
-        "fetch" => matches!(name, "prune" | "prunetags" | "parallel" | "all"),
+        "fetch" => matches!(name, "prune" | "prunetags" | "parallel" | "all" | "recursesubmodules"),
         "merge" => plain && matches!(name, "ff" | "conflictstyle" | "renames" | "directoryrenames" | "renamelimit"),
         "rebase" => matches!(name, "autosquash" | "autostash" | "updaterefs"),
         "commit" => matches!(name, "gpgsign" | "verbose" | "cleanup"),
@@ -139,13 +140,29 @@ fn only_reads(args: &[&str]) -> bool {
 /// included. So git must not find such a one by itself. Bare repositories go on working as remotes and with worktrees.
 const BARE: &str = "This folder is the inside of a Git repository (a “bare” one), stored as ordinary files. It may have come with a download, and its settings can start programs, so git-tools does not open it. Open the project folder instead. If the repository is your own, make a working folder for it in a terminal: git worktree add ../my-folder";
 
+/// `Err` if git, looking for the repository from `dir` upwards, would come to a bare one first. `safe.bareRepository` does
+/// the same, but only since 2.38, and as an option of a command it would also reach the git in the user's hooks.
+fn refuse_bare(dir: &Path) -> GitResult<()> {
+    let there = |p: PathBuf| p.symlink_metadata().is_ok();
+    for at in dir.canonicalize()?.ancestors() {
+        let own = at.join(".git");
+        if own.is_file() || there(own.join("HEAD")) || at.file_name().is_some_and(|n| n == ".git") {
+            return Ok(());
+        }
+        if ["HEAD", "objects", "refs"].iter().all(|n| there(at.join(n))) {
+            return Err(GitError::Other(BARE.into()));
+        }
+    }
+    Ok(())
+}
+
 /// `Err` when git could run something here that the folder brought along.
 fn check(repo: &Path, args: &[&str]) -> GitResult<()> {
     if !only_reads(args) {
         return require_trust(repo);
     }
     match doubtful_settings(repo)?.first() {
-        Some(key) => Err(GitError::Other(format!("{NOT_TRUSTED}: its Git settings contain “{key}”, which can make Git run a program or connect to a server, even to list the changes."))),
+        Some(key) => Err(GitError::Other(format!("{NOT_TRUSTED}: its Git settings contain “{key}”, which git-tools does not know to be harmless. Git might run a program for it, even to list the changes."))),
         None => Ok(()),
     }
 }
@@ -153,6 +170,7 @@ fn check(repo: &Path, args: &[&str]) -> GitResult<()> {
 /// For the few commands that only find or list things and cannot run a program, whatever the settings say:
 /// `rev-parse` of folders, `config --list`.
 pub(super) fn run_unchecked(dir: &Path, args: &[&str]) -> GitResult<String> {
+    refuse_bare(dir)?;
     let out = base_command(dir, false).args(args).output().map_err(|e| GitError::Io(format!("failed to start git: {e}")))?;
     if !out.status.success() {
         if String::from_utf8_lossy(&out.stderr).contains("safe.bareRepository") {
@@ -166,10 +184,7 @@ pub(super) fn run_unchecked(dir: &Path, args: &[&str]) -> GitResult<String> {
 /// A `git` Command with `args`, preconfigured for non-interactive, parse-stable use in `repo`. `Err` when the folder is
 /// not trusted and git could run something it brought along, or would change it.
 pub fn command(repo: &Path, args: &[&str]) -> GitResult<Command> {
-    // asked beforehand: as an option of the command itself it would also reach the git in the user's hooks
-    if let Err(e @ GitError::Other(_)) = run_unchecked(repo, &["rev-parse", "--git-dir"]) {
-        return Err(e);
-    }
+    refuse_bare(repo)?;
     if is_trusted(repo) {
         let mut c = base_command(repo, true);
         c.args(args);
@@ -224,8 +239,22 @@ fn base_command(repo: &Path, trusted: bool) -> Command {
 /// Refuses names (of branches, remotes, tags, revisions) that git would read as options. Git creates no such names
 /// itself, but a repository can contain them.
 pub fn plain(names: &[&str]) -> GitResult<()> {
+    plain_or(names, "Give it another name in a terminal first. A branch: git branch -m -- '{}' new-name. A tag can be deleted: git tag -d -- '{}'")
+}
+
+/// For a name that the user has just made up.
+pub fn plain_new(name: &str) -> GitResult<()> {
+    plain_or(&[name], "Choose a name that begins with something else.")
+}
+
+pub fn plain_remote(names: &[&str]) -> GitResult<()> {
+    plain_or(names, "Give this remote another name in a terminal first: git remote rename -- '{}' new-name")
+}
+
+/// `todo`: what the user can do; `{}` stands for the name.
+fn plain_or(names: &[&str], todo: &str) -> GitResult<()> {
     match names.iter().find(|n| n.starts_with('-')) {
-        Some(n) => Err(GitError::Other(format!("“{n}” begins with a dash, so Git would take it for an option. Nothing was done. Give it another name in a terminal first; for a branch: git branch -m -- '{n}' new-name"))),
+        Some(n) => Err(GitError::Other(format!("“{n}” begins with a dash, so Git would take it for an option. Nothing was done. {}", todo.replace("{}", &n.replace('\'', r"'\''"))))),
         None => Ok(()),
     }
 }

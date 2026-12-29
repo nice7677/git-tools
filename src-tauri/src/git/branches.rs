@@ -112,7 +112,8 @@ pub fn checkout(repo: &Path, name: &str, is_remote: bool) -> GitResult<()> {
 }
 
 pub fn create_branch(repo: &Path, name: &str, start_point: Option<&str>, checkout: bool) -> GitResult<()> {
-    runner::plain(&[name, start_point.unwrap_or_default()])?;
+    runner::plain_new(name)?;
+    runner::plain(&[start_point.unwrap_or_default()])?;
     let mut args = if checkout { vec!["checkout", "-q", "-b", name] } else { vec!["branch", name] };
     if let Some(s) = start_point {
         args.push(s);
@@ -126,7 +127,8 @@ pub fn delete_branch(repo: &Path, name: &str, force: bool) -> GitResult<()> {
 }
 
 pub fn rename_branch(repo: &Path, old: &str, new: &str) -> GitResult<()> {
-    runner::plain(&[old, new])?;
+    runner::plain_new(new)?;
+    runner::plain(&[old])?;
     runner::run(repo, &["branch", "-m", old, new]).map(|_| ())
 }
 

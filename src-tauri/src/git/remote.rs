@@ -81,7 +81,7 @@ fn check_fetch(repo: &Path, all: bool) -> GitResult<Checked> {
 /// The same for a push to `remote`. Returns what to put before the command.
 pub(super) fn check_push(repo: &Path, remote: &str) -> GitResult<&'static [&'static str]> {
     runner::require_trust(repo)?;
-    runner::plain(&[remote])?;
+    runner::plain_remote(&[remote])?;
     let settings = Settings::read(repo)?;
     let used = addresses(repo, remote, true)?;
     let own_roots = roots(repo)?;
@@ -112,19 +112,31 @@ fn used_to_fetch(repo: &Path, all: bool) -> GitResult<Vec<Address>> {
     let mut found = Vec::new();
     let names = names(repo)?;
     if all || settings.on("fetch.all") {
-        runner::plain(&names.iter().map(String::as_str).collect::<Vec<_>>())?;
+        runner::plain_remote(&names.iter().map(String::as_str).collect::<Vec<_>>())?;
         for n in &names {
             found.extend(addresses(repo, n, false)?);
         }
     } else if let Ok(a) = runner::run_unchecked(repo, &["ls-remote", "--get-url"]) {
         // the remote of the current branch, which may be an address itself, or one that `git remote` does not list
-        found.extend(lines(&a).map(|a| Address { remote: a.clone(), address: a }));
+        let remote = remote_of_branch(repo, &settings, &names);
+        found.extend(lines(&a).map(|a| Address { remote: remote.clone().unwrap_or_else(|| a.clone()), address: a }));
     }
     // git gives the name for the address when there is none
     match found.iter().find(|a| a.address == a.remote && names.contains(&a.remote) && !repo.join(&a.address).exists()) {
         Some(a) => Err(GitError::Other(format!("The remote “{}” has no address. Nothing was done. Set one in a terminal: git config 'remote.{0}.url' <address>", a.remote))),
         None => Ok(found),
     }
+}
+
+/// What git uses when no remote is named: that of the branch, else the only one, else `origin`.
+fn remote_of_branch(repo: &Path, settings: &Settings, names: &[String]) -> Option<String> {
+    let branch = runner::run_unchecked(repo, &["symbolic-ref", "-q", "--short", "HEAD"]).unwrap_or_default();
+    let key = format!("branch.{}.remote", branch.trim_end_matches(['\r', '\n']));
+    let of_branch = settings.0.iter().rfind(|(k, _)| *k == key).and_then(|(_, v)| v.clone());
+    of_branch.or_else(|| match names {
+        [only] => Some(only.clone()),
+        _ => names.iter().find(|n| *n == "origin").cloned(),
+    })
 }
 
 fn lines(s: &str) -> impl Iterator<Item = String> {
@@ -185,12 +197,33 @@ fn submodules(repo: &Path) -> GitResult<Vec<PathBuf>> {
 /// repository can have come along with it, so it is not used; any other folder is the user's own. Reading from `.`, the
 /// repository itself, is what a branch does that tracks a local one.
 fn refuse_inside(repo: &Path, roots: &[PathBuf], used: &[Address], reads: bool) -> GitResult<()> {
-    match used.iter().find(|a| is_folder(&a.address) && !(reads && a.address == ".") && leads_inside(repo, roots, &a.address)) {
-        Some(Address { remote, address }) => Err(GitError::Other(format!(
-            "The remote “{remote}” is a folder inside this repository or another one ({address}). Git would run the hooks in it, so nothing was done. If the folder is your own, move it out of the repository and set the new address in a terminal: git remote set-url '{remote}' <new address>"
-        ))),
-        None => Ok(()),
+    let Some(Address { remote, address }) = used.iter().find(|a| is_folder(&a.address) && !(reads && a.address == ".") && leads_inside(repo, roots, &a.address)) else {
+        return Ok(());
+    };
+    Err(GitError::Other(format!(
+        "The remote “{remote}” is a folder inside this repository or another one ({address}). Git would run the hooks in it, so nothing was done. If the folder is your own, move it out of the repository and set the new address in a terminal, in the folder {}: {}",
+        repo.display(),
+        new_address(repo, remote, reads)
+    )))
+}
+
+/// The command that gives `remote` another address.
+fn new_address(repo: &Path, remote: &str, reads: bool) -> String {
+    let has = |key: String| runner::run_unchecked(repo, &["config", "--get-all", &key]).is_ok();
+    let name = quoted(remote);
+    if !reads && has(format!("remote.{remote}.pushurl")) {
+        format!("git remote set-url --push {name} <new address>")
+    } else if has(format!("remote.{remote}.url")) {
+        format!("git remote set-url {name} <new address>")
+    } else {
+        // the branch names the folder itself, or a remote from a file of its own
+        "git config \"branch.$(git branch --show-current).remote\" <new address>".into()
     }
+}
+
+/// For a shell.
+fn quoted(name: &str) -> String {
+    format!("'{}'", name.replace('\'', r"'\''"))
 }
 
 /// Is the value of this setting (section and name in small letters, as `config --list` prints them) an address or a part
@@ -262,6 +295,10 @@ fn leads_inside(repo: &Path, roots: &[PathBuf], address: &str) -> bool {
         .flat_map(|p| ["", ".git", "/.git"].map(|end| repo.join(format!("{p}{end}"))))
         .flat_map(|p| [real(&p), without_dots(&p), real(&without_dots(&p))])
         .collect();
+    // by number instead of name: nobody can tell what is around it
+    if cfg!(target_os = "macos") && real_paths.iter().any(|p| p.starts_with("/.vol")) {
+        return true;
+    }
     real_paths.sort();
     real_paths.dedup();
     real_paths.iter().any(|p| p.ancestors().any(|a| roots.iter().any(|r| same(a, r))) || came_along(p))
@@ -277,6 +314,10 @@ fn came_along(path: &Path) -> bool {
         let Ok(rest) = path.strip_prefix(outer) else { return true };
         let spec = format!(":(literal,icase){}", rest.to_string_lossy());
         // the name as it is on the disk, and as git writes it on a Mac
+        // before the first checkout is complete, the index can be empty
+        if runner::run_unchecked(outer, &["ls-tree", "HEAD", "--", &rest.to_string_lossy()]).is_ok_and(|f| !f.is_empty() && !f.starts_with("160000 ")) {
+            return true;
+        }
         ["false", "true"].iter().any(|pre| {
             let pre = format!("core.precomposeunicode={pre}");
             match runner::run_unchecked(outer, &["-c", &pre, "ls-files", "-s", "-z", "--", &spec]) {

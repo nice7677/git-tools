@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseDiff3, resultText } from "./diff3";
+import { parseDiff3, resultText, withFileEnds } from "./diff3";
 
 const merged = [
   "a\n",
@@ -52,4 +52,14 @@ describe("resultText", () => {
     expect(both.offsets).toEqual([{ from: 2, to: 14 }, { from: 16, to: 18 }]);
     expect(resultText(segs, [null, null]).offsets).toEqual([{ from: 2, to: 4 }, { from: 6, to: 6 }]);
   });
+});
+
+it("a file without a line ending at its end gets none", () => {
+  const segs = parseDiff3("a\r\n<<<<<<< Yours\r\no\r\n||||||| Base\r\nb\r\n=======\r\nt\r\n>>>>>>> Theirs\r\n");
+  const result = (files: { ours: string; base: string; theirs: string }) =>
+    ([null, "ours", "theirs", "both"] as const).map((c) => resultText(withFileEnds(segs, files), [c]).text);
+  expect(result({ ours: "a\r\no", base: "a\r\nb", theirs: "a\r\nt" })).toEqual(["a\r\nb", "a\r\no", "a\r\nt", "a\r\no\r\nt"]);
+  expect(result({ ours: "a\r\no", base: "a\r\nb\r\n", theirs: "a\r\nt\r\n" })).toEqual(["a\r\nb\r\n", "a\r\no", "a\r\nt\r\n", "a\r\no\r\nt\r\n"]);
+  const more = parseDiff3("<<<<<<< Yours\no\n||||||| Base\n=======\n>>>>>>> Theirs\nend");
+  expect(withFileEnds(more, { ours: "o\nend", base: "end", theirs: "end" })).toEqual(more);
 });

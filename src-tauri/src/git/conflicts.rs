@@ -4,7 +4,7 @@ use super::runner;
 use crate::encoding::{self, Encoding, BOM};
 use crate::error::{GitError, GitResult};
 use serde::Serialize;
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -27,6 +27,21 @@ fn check_path(path: &str) -> GitResult<()> {
     Ok(())
 }
 
+/// The link in the way of `path`: the file itself, or a folder above it. A disk that takes upper and lower case for the same
+/// can have one there although `path` belongs to the repository. What is behind a link is never touched, wherever it leads.
+pub(super) fn link_in(repo: &Path, path: &str) -> Option<String> {
+    let mut at = PathBuf::new();
+    Path::new(path).components().find_map(|c| {
+        at.push(c);
+        repo.join(&at).is_symlink().then(|| at.to_string_lossy().into_owned())
+    })
+}
+
+/// Is a folder above `path` a link?
+fn parent_link(repo: &Path, path: &str) -> bool {
+    Path::new(path).parent().is_some_and(|folder| link_in(repo, &folder.to_string_lossy()).is_some())
+}
+
 fn stage(repo: &Path, n: u8, path: &str) -> Option<Vec<u8>> {
     runner::run_bytes(repo, &["cat-file", "blob", &format!(":{n}:{path}")]).ok()
 }
@@ -43,6 +58,10 @@ struct Sides {
 /// `Err` when the file cannot be merged as text, or saving it could damage it.
 fn sides(repo: &Path, path: &str) -> GitResult<Sides> {
     let cannot = |why: &str| GitError::Other(format!("{path} {why} Accept one side, or merge it in another program. Nothing was saved."));
+    if let Some(link) = link_in(repo, path) {
+        let what = if link == path { "is a link to another place on the disk.".into() } else { format!("cannot be saved: {link}, which it is in, is a link to another place on the disk.") };
+        return Err(cannot(&what));
+    }
     // in the index a link is a file with its target as text
     let entries = runner::run(repo, &["ls-files", "-u", "-z", "--", &runner::literal(path)])?;
     if entries.split('\0').any(|e| e.starts_with("120000 ")) {
@@ -111,17 +130,8 @@ pub fn resolve_conflict(repo: &Path, path: &str, content: &str) -> GitResult<()>
     let body = encoding
         .encode(content)
         .map_err(|c| GitError::Other(format!("“{c}” cannot be written in {}, the text encoding of {path}. Nothing was saved.", encoding.name())))?;
-    let file = repo.join(path);
-    if file.is_symlink() {
-        return Err(GitError::Other(format!("{path} is a link to another file. Nothing was saved.")));
-    }
-    if let Some(Ok(folder)) = file.parent().map(Path::canonicalize)
-        && !folder.starts_with(repo.canonicalize()?)
-    {
-        return Err(GitError::Other(format!("{path} is outside the repository: a folder in its path is a link. Nothing was saved.")));
-    }
     let mark = if bom { BOM } else { &[] };
-    std::fs::write(file, [mark, &body].concat())?;
+    std::fs::write(repo.join(path), [mark, &body].concat())?;
     runner::run(repo, &["add", "--", &runner::literal(path)]).map(|_| ())
 }
 
@@ -139,7 +149,9 @@ pub fn accept_side(repo: &Path, paths: &[String], side: &str) -> GitResult<()> {
             runner::run(repo, &["checkout", &format!("--{side}"), "--", &spec])?;
             runner::run(repo, &["add", "--", &spec])?;
         } else {
-            runner::run(repo, &["rm", "-q", "--ignore-unmatch", "--", &spec])?;
+            // git itself would follow a link above the file, and delete what is there
+            let index_only: &[&str] = if parent_link(repo, p) { &["--cached"] } else { &[] };
+            runner::run(repo, &[&["rm", "-q", "--ignore-unmatch"][..], index_only, &["--", &spec]].concat())?;
         }
     }
     Ok(())

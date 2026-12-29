@@ -315,3 +315,70 @@ fn nor_through_a_link_that_came_later() {
         assert!(saved.unwrap_err().to_string().contains("link"));
     }
 }
+
+/// Two names that differ in upper and lower case only, one of them a link: on most Macs they are one place on the disk.
+/// Made from ordinary clones, by merge, cherry-pick and rebase.
+#[cfg(unix)]
+#[test]
+fn a_file_and_a_link_in_the_same_place() {
+    for (action, link_in_ours) in [("merge", false), ("cherry-pick", false), ("rebase", true)] {
+        let away = tempfile::tempdir().unwrap();
+        let seed = TestRepo::new();
+        let put = |from: Option<&str>, name: &str, link: bool| -> String {
+            match from {
+                Some(rev) => seed.git(&["read-tree", rev]),
+                None => seed.git(&["read-tree", "--empty"]),
+            };
+            let add = |mode: &str, path: &str, content: &str| {
+                std::fs::write(away.path().join("content"), content).unwrap();
+                let id = seed.git(&["hash-object", "-w", away.path().join("content").to_str().unwrap()]);
+                seed.git(&["update-index", "--add", "--cacheinfo", &format!("{mode},{},{path}", id.trim())]);
+            };
+            add("100644", name, "x\n");
+            if from.is_some() {
+                seed.git(&["rm", "-q", "--cached", "base"]);
+            }
+            if link {
+                seed.git(&["rm", "-q", "--cached", "d/config"]);
+                add("120000", "D", ".git");
+            } else {
+                add("100644", "d/config", &format!("{name}\n"));
+            }
+            let tree = seed.git(&["write-tree"]);
+            let parent: Vec<&str> = from.map_or(vec![], |f| vec!["-p", f]);
+            seed.git(&[&["commit-tree", tree.trim(), "-m", name][..], &parent[..]].concat()).trim().to_string()
+        };
+        let base = put(None, "base", false);
+        let ours = put(Some(&base), "ours", link_in_ours);
+        let theirs = put(Some(&base), "theirs", !link_in_ours);
+        seed.git(&["update-ref", "refs/heads/main", &ours]);
+        seed.git(&["update-ref", "refs/heads/feat", &theirs]);
+        let start = |n: usize| {
+            let at = away.path().join(format!("{action}-{n}"));
+            common::git_in(away.path(), &["clone", "-q", seed.path().to_str().unwrap(), at.to_str().unwrap()]);
+            for (k, v) in [("user.name", "Tester"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")] {
+                common::git_in(&at, &["config", k, v]);
+            }
+            let _ = std::process::Command::new("git").args([action, "origin/feat"]).current_dir(&at).output();
+            let config = std::fs::read_to_string(at.join(".git/config")).unwrap();
+            (at, config)
+        };
+        let config_of = |at: &std::path::Path| std::fs::read_to_string(at.join(".git/config")).unwrap_or_else(|_| "gone".into());
+        let (at, config) = start(0);
+        if !at.join("d").is_symlink() {
+            return; // a disk that tells them apart
+        }
+        assert!(common::git_in(&at, &["ls-files", "-u"]).contains("d/config"), "{action}");
+        let saved = resolve_conflict(&at, "d/config", "replaced\n");
+        assert_eq!(config_of(&at), config, "{action}");
+        assert!(saved.unwrap_err().to_string().contains("is a link"));
+        assert!(git_tools_lib::git::commit::delete_unversioned(&at, &["d/config".into()]).is_err());
+        assert_eq!(config_of(&at), config, "{action}: deleting");
+        for (n, side) in ["ours", "theirs"].iter().enumerate() {
+            let (at, config) = start(n + 1);
+            let _ = accept_side(&at, &["d/config".into()], side);
+            assert_eq!(config_of(&at), config, "{action}: {side}");
+            assert!(!common::git_in(&at, &["ls-files", "-u"]).contains("d/config"), "{action}: {side} is settled");
+        }
+    }
+}

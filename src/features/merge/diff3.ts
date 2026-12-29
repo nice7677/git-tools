@@ -1,6 +1,8 @@
 export type Segment =
   | { kind: "common"; text: string }
-  | { kind: "conflict"; ours: string; base: string; theirs: string };
+  | { kind: "conflict"; ours: string; base: string; theirs: string; atEnd?: Record<Side, string> };
+
+export type Side = "ours" | "base" | "theirs";
 
 export type Choice = "base" | "ours" | "theirs" | "both" | null;
 
@@ -45,12 +47,24 @@ export function parseDiff3(text: string): Segment[] {
   return out;
 }
 
+/**
+ * `git merge-file` ends every side of a conflict with a line ending, also where the file has none at its end.
+ * `atEnd` then holds the sides as they are in the files.
+ */
+export function withFileEnds(segments: Segment[], files: Record<Side, string | null>): Segment[] {
+  const last = segments[segments.length - 1];
+  if (last?.kind !== "conflict") return segments;
+  const end = (s: Side) => ((files[s] ?? "\n").endsWith("\n") ? last[s] : last[s].replace(/\r?\n$/, ""));
+  return [...segments.slice(0, -1), { ...last, atEnd: { ours: end("ours"), base: end("base"), theirs: end("theirs") } }];
+}
+
 export function chosenText(seg: Extract<Segment, { kind: "conflict" }>, choice: Choice): string {
+  const sides = seg.atEnd ?? seg;
   switch (choice) {
-    case "ours": return seg.ours;
-    case "theirs": return seg.theirs;
-    case "both": return seg.ours + seg.theirs;
-    default: return seg.base;
+    case "ours": return sides.ours;
+    case "theirs": return sides.theirs;
+    case "both": return sides.theirs ? seg.ours + sides.theirs : sides.ours;
+    default: return sides.base;
   }
 }
 

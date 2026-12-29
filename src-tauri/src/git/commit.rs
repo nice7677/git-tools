@@ -118,6 +118,9 @@ pub fn delete_unversioned(repo: &Path, paths: &[String]) -> GitResult<()> {
         if rel.is_absolute() || rel.components().any(|c| matches!(c, Component::ParentDir | Component::RootDir | Component::Prefix(_))) {
             return Err(GitError::Other(format!("Refusing to delete path outside repository: {p}")));
         }
+        if let Some(link) = rel.parent().and_then(|folder| super::conflicts::link_in(repo, &folder.to_string_lossy())) {
+            return Err(GitError::Other(format!("{p} was not deleted: {link} is a link to another place on the disk.")));
+        }
         let full = repo.join(rel);
         if full.is_dir() {
             std::fs::remove_dir_all(&full)?;
