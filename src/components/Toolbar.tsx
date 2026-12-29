@@ -3,6 +3,7 @@ import { api } from "../api/git";
 import type { RecentProject } from "../api/types";
 import { fetchAll, updateProject } from "../features/branches/actions";
 import { installCli, openProject } from "../features/welcome/WelcomeScreen";
+import { changeTrust } from "../features/trust/trust";
 import { isMac, modKey, useStore } from "../store";
 import { Icon } from "./Icon";
 import { useTheme } from "../theme/theme";
@@ -16,6 +17,7 @@ export function Toolbar() {
   const repo = useStore((s) => s.repo)!;
   const head = useStore((s) => s.head);
   const ops = useStore((s) => s.ops);
+  const trust = useStore((s) => s.trust);
   const { setBranchesOpen, setPushOpen, focusCommit, showMenu, setRepo } = useStore.getState();
   const [recent, setRecent] = useState<RecentProject[]>([]);
   useEffect(() => { api.recentList().then(setRecent).catch(() => {}); }, [repo]);
@@ -26,6 +28,8 @@ export function Toolbar() {
     showMenu(r.left, r.bottom + 4, [
       { label: "Open…", onClick: () => openProject() },
       { label: "Recent Projects", submenu: recent.filter((p) => p.path !== repo).slice(0, 15).map((p) => ({ label: `${p.name}  —  ${p.path}`, onClick: () => openProject(p.path) })) },
+      { separator: true },
+      { label: trust?.trust === "trusted" ? "Stop Trusting This Folder" : "Trust This Folder…", onClick: () => changeTrust() },
       { separator: true },
       { label: "Install Command-line Launcher…", onClick: () => installCli() },
       {

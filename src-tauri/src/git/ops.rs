@@ -104,7 +104,7 @@ pub fn ensure_no_operation(repo: &Path) -> GitResult<()> {
 
 /// Run a command that may stop on conflicts: stopping is not an error, its output is returned.
 fn run_allow_conflict(repo: &Path, args: &[&str]) -> GitResult<String> {
-    let out = runner::command(repo).args(args).output()?;
+    let out = runner::command(repo, args)?.output()?;
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     if out.status.success() || operation_state(repo)?.is_some() {
         Ok(text)
@@ -158,7 +158,7 @@ pub fn continue_op(repo: &Path, kind: OpKind) -> GitResult<String> {
         OpKind::CherryPick => &["cherry-pick", "--continue"],
         OpKind::Revert => &["revert", "--continue"],
     };
-    let out = runner::command(repo).args(args).output()?;
+    let out = runner::command(repo, args)?.output()?;
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     if out.status.success() || (operation_state(repo)?.is_some() && has_conflicts(repo)?) {
         Ok(text)

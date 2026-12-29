@@ -24,7 +24,7 @@ pub fn open_repo(path: &Path) -> GitResult<String> {
     if !path.is_dir() {
         return Err(GitError::Other(format!("{} is not a directory", path.display())));
     }
-    match runner::run(path, &["rev-parse", "--show-toplevel"]) {
+    match runner::run_unchecked(path, &["rev-parse", "--show-toplevel"]) {
         Ok(top) => Ok(top.trim().to_string()),
         Err(GitError::Command { .. }) => Err(GitError::Other(format!("{} is not a git repository", path.display()))),
         Err(e) => Err(e),

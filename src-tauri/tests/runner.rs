@@ -25,7 +25,7 @@ fn run_error_has_stderr() {
 #[test]
 fn command_sets_no_prompt_env() {
     let r = TestRepo::new();
-    let cmd = runner::command(r.path());
+    let cmd = runner::command(r.path(), &["status"]).unwrap();
     let has = cmd.get_envs().any(|(k, v)| k == "GIT_TERMINAL_PROMPT" && v.map(|v| v == "0").unwrap_or(false));
     assert!(has);
 }

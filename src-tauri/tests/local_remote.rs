@@ -205,3 +205,39 @@ fn a_server_is_asked_as_ever() {
         assert!(!e.contains("inside this repository") && !e.contains("not allowed"), "{what}: {e}");
     }
 }
+
+/// `git branch --edit-description` ends every description with a line break. It is no address.
+#[test]
+fn a_branch_description_is_in_nobodys_way() {
+    let away = TestRepo::bare();
+    let r = TestRepo::new();
+    r.write("a", "1");
+    r.commit_all("one");
+    r.git(&["tag", "v1"]);
+    set(&r, &[("remote.origin.url", away.path().to_str().unwrap()), ("branch.main.description", "fix login\n"), ("branch.other.description", "two\nlines\n")]);
+    remote::push(r.path(), "main", "origin", true, false, false, |_, _| {}).unwrap();
+    for (what, act) in ACTIONS {
+        act(r.path()).unwrap_or_else(|e| panic!("{what}: {e}"));
+    }
+}
+
+/// Every setting that is an address, or stands for one.
+#[test]
+fn a_line_break_in_any_address_is_refused() {
+    for key in ["remote.origin.url", "remote.origin.pushurl", "url.x.insteadOf", "url.x.pushInsteadOf", "branch.main.remote", "branch.main.pushRemote"] {
+        let r = TestRepo::new();
+        r.write("a", "1");
+        r.commit_all("one");
+        set(&r, &[("remote.origin.url", "/nowhere")]);
+        r.git(&["config", key, "a\nb"]);
+        let e = remote::push(r.path(), "main", "origin", false, false, false, |_, _| {}).unwrap_err().to_string();
+        assert!(e.contains("line break"), "{key}: {e}");
+    }
+    // the name of a group can hold none, but stands in front of a dot like any other
+    let r = TestRepo::new();
+    r.write("a", "1");
+    r.commit_all("one");
+    let away = TestRepo::bare();
+    set(&r, &[("remote.origin.url", away.path().to_str().unwrap()), ("branch.a.remote.description", "x\n")]);
+    remote::push(r.path(), "main", "origin", false, false, false, |_, _| {}).unwrap();
+}

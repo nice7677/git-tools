@@ -44,7 +44,11 @@ pub(crate) fn changed(app: &AppHandle, repo: &str, refs: bool) {
 pub(crate) async fn mutate<T: Send + 'static>(app: AppHandle, repo: String, label: String, f: impl FnOnce(PathBuf) -> GitResult<T> + Send + 'static) -> GitResult<T> {
     console(&app, &repo, &label, false);
     let p = PathBuf::from(&repo);
-    let res = blocking(move || f(p)).await;
+    let res = blocking(move || {
+        git::runner::require_trust(&p)?;
+        f(p)
+    })
+    .await;
     if let Err(e) = &res {
         console(&app, &repo, &e.to_string(), true);
     }
@@ -60,6 +64,7 @@ pub(crate) async fn remote_op(app: AppHandle, repo: String, op: &'static str, la
     let (a2, r2) = (app.clone(), repo.clone());
     let res = blocking(move || {
         let mut cb = |l: &str, err: bool| console(&a2, &r2, l, err && (l.starts_with("error") || l.starts_with("fatal") || l.contains("[rejected]")));
+        git::runner::require_trust(&PathBuf::from(&r2))?;
         f(PathBuf::from(&r2), &mut cb)
     })
     .await;
@@ -116,8 +121,12 @@ pub fn watch_repo(app: AppHandle, window: WebviewWindow, state: State<'_, AppSta
     let (a, r) = (app.clone(), repo.clone());
     let watcher = watcher::watch(PathBuf::from(&repo), move |refs| changed(&a, &r, refs)).map_err(|e| GitError::Other(e.to_string()))?;
     state.watchers.lock().unwrap().insert(label, watcher);
-    let _ = window.set_title(&format!("{} – git-tools", repo_name(&repo)));
+    let _ = window.set_title(&format!("{} – {}", repo_name(&repo), app_name(window.app_handle())));
     Ok(())
+}
+
+fn app_name(app: &AppHandle) -> &str {
+    app.config().product_name.as_deref().unwrap_or("git-tools")
 }
 
 /// The window went back to the welcome screen.
@@ -126,7 +135,7 @@ pub fn unwatch_repo(window: WebviewWindow, state: State<'_, AppState>) {
     let label = window.label().to_string();
     state.window_repos.lock().unwrap().remove(&label);
     state.watchers.lock().unwrap().remove(&label);
-    let _ = window.set_title("git-tools");
+    let _ = window.set_title(app_name(window.app_handle()));
 }
 
 /// If another window already shows `repo`, bring it to front and return true.
@@ -143,7 +152,11 @@ pub fn focus_repo_window(app: AppHandle, window: WebviewWindow, state: State<'_,
 }
 
 #[tauri::command]
-pub async fn install_cli() -> Result<cli::InstallResult, String> {
+pub async fn install_cli(app: AppHandle) -> Result<cli::InstallResult, String> {
+    // the command would lead to the test build from then on
+    if app.config().identifier != "com.gittools.app" {
+        return Err("This is a test build. It leaves the git-tools command as it is.".into());
+    }
     tauri::async_runtime::spawn_blocking(cli::install_launcher).await.map_err(|e| e.to_string())?
 }
 
@@ -207,7 +220,7 @@ pub fn route_repo(app: &AppHandle, path: PathBuf) {
             state.window_repos.lock().unwrap().insert(label.clone(), top.clone());
             let url = WebviewUrl::App(format!("index.html?repo={}", url_encode(&top)).into());
             match WebviewWindowBuilder::new(app, &label, url)
-                .title(format!("{} – git-tools", repo_name(&top)))
+                .title(format!("{} – {}", repo_name(&top), app_name(app)))
                 .inner_size(1280.0, 800.0)
                 .min_inner_size(900.0, 600.0)
                 .build()

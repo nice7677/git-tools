@@ -40,11 +40,12 @@ pub fn file_history(repo: &Path, path: &str, limit: usize) -> GitResult<Vec<File
     let remotes = remotes(repo)?;
     let max = format!("--max-count={limit}");
     // literal pathspecs: file names like `[draft] a*.txt` must not act as globs
-    let mut args = vec!["--literal-pathspecs", "log", "--follow", "-M", "--name-status", "-z", FORMAT];
+    let mut args = vec!["log", "--follow", "-M", "--name-status", "-z", FORMAT];
     if limit > 0 {
         args.push(&max);
     }
-    args.extend(["--", path]);
+    let path_only = runner::literal(path);
+    args.extend(["--", &path_only]);
     let raw = runner::run_bytes(repo, &args)?;
     Ok(parse_history(&raw, path, &remotes))
 }

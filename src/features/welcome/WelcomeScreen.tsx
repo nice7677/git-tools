@@ -5,6 +5,7 @@ import type { RecentProject } from "../../api/types";
 import { Icon } from "../../components/Icon";
 import { useStore } from "../../store";
 import { useTheme } from "../../theme/theme";
+import { askAtOpening } from "../trust/trust";
 
 export async function installCli() {
   const { notify } = useStore.getState();
@@ -29,7 +30,9 @@ export async function openProject(path?: string) {
     const top = await api.openRepo(target);
     // one window per repository: if another window already shows it, bring that one forward
     if (await api.focusRepoWindow(top).catch(() => false)) return;
-    setRepo(top);
+    const trust = await api.trustState(top);
+    setRepo(top, trust);
+    await askAtOpening(top, trust);
   } catch (e) {
     notify("error", "Cannot open project", errText(e));
   }

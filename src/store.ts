@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { api, errText } from "./api/git";
-import type { BranchInfo, DiffRequest, FileChange, HeadInfo, OpState } from "./api/types";
+import { isUnreadable, onRefusal } from "./api/invoke";
+import type { BranchInfo, DiffRequest, FileChange, HeadInfo, OpState, TrustInfo } from "./api/types";
 
 export type NoteKind = "success" | "error" | "info" | "warning";
 export interface Note { id: number; kind: NoteKind; title: string; body?: string }
@@ -23,6 +24,8 @@ let seq = 1;
 
 interface AppState {
   repo: string | null;
+  trust: TrustInfo | null;
+  trustAsk: { repo: string; info: TrustInfo; forAction: boolean; resolve: (a: "trust" | "viewOnly" | "later") => void } | null;
   changes: FileChange[];
   head: HeadInfo | null;
   branches: BranchInfo[];
@@ -57,7 +60,7 @@ interface AppState {
   branchesOpen: { x: number; y: number } | null;
   commitFocus: number;
 
-  setRepo(repo: string | null): void;
+  setRepo(repo: string | null, trust?: TrustInfo): void;
   refresh(): Promise<void>;
   bump(refs?: boolean): void;
   setOp(op: string, running: boolean): void;
@@ -86,6 +89,8 @@ interface AppState {
 
 export const useStore = create<AppState>((set, get) => ({
   repo: null,
+  trust: null,
+  trustAsk: null,
   changes: [],
   head: null,
   branches: [],
@@ -113,8 +118,8 @@ export const useStore = create<AppState>((set, get) => ({
   branchesOpen: null,
   commitFocus: 0,
 
-  setRepo(repo) {
-    set({ repo, changes: [], head: null, branches: [], op: null, conflictsOpen: false, mergeFile: null, diffs: [], activeDiff: -1, consoleLines: [], version: get().version + 1, refsVersion: get().refsVersion + 1 });
+  setRepo(repo, trust) {
+    set({ repo, trust: trust ?? null, changes: [], head: null, branches: [], op: null, conflictsOpen: false, mergeFile: null, diffs: [], activeDiff: -1, consoleLines: [], version: get().version + 1, refsVersion: get().refsVersion + 1 });
     if (repo) {
       api.watchRepo(repo).catch(() => {});
       get().refresh();
@@ -123,13 +128,15 @@ export const useStore = create<AppState>((set, get) => ({
     }
   },
   async refresh() {
-    const repo = get().repo;
+    const { repo, trust } = get();
     if (!repo) return;
+    // perhaps its settings were changed in the meantime
+    if (trust && !trust.readable) { onRefusal.unreadable(repo); return; }
     try {
       const [changes, head, branches, op] = await Promise.all([api.status(repo), api.headInfo(repo), api.branches(repo), api.operationState(repo)]);
       if (get().repo === repo) set({ changes, head, branches, op });
     } catch (e) {
-      get().notify("error", "Failed to read repository state", errText(e));
+      if (!isUnreadable(e)) get().notify("error", "Failed to read repository state", errText(e));
     }
   },
   bump(refs = true) { set({ version: get().version + 1, ...(refs ? { refsVersion: get().refsVersion + 1 } : {}) }); },

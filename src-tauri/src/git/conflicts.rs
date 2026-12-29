@@ -1,6 +1,7 @@
 //! Three-way content of conflicted files and ways to resolve them.
 
 use super::runner;
+use crate::encoding::{self, Encoding, BOM};
 use crate::error::{GitError, GitResult};
 use serde::Serialize;
 use std::path::{Component, Path};
@@ -26,13 +27,54 @@ fn check_path(path: &str) -> GitResult<()> {
     Ok(())
 }
 
-fn stage(repo: &Path, n: u8, path: &str) -> Option<String> {
-    runner::run_bytes(repo, &["cat-file", "blob", &format!(":{n}:{path}")]).ok().map(|b| String::from_utf8_lossy(&b).into_owned())
+fn stage(repo: &Path, n: u8, path: &str) -> Option<Vec<u8>> {
+    runner::run_bytes(repo, &["cat-file", "blob", &format!(":{n}:{path}")]).ok()
+}
+
+/// The three versions of a conflicted file as text.
+struct Sides {
+    /// base, ours, theirs; without byte-order marks
+    text: [Option<String>; 3],
+    /// how the file is written on the disk
+    encoding: Encoding,
+    bom: bool,
+}
+
+/// `Err` when the file cannot be merged as text, or saving it could damage it.
+fn sides(repo: &Path, path: &str) -> GitResult<Sides> {
+    let cannot = |why: &str| GitError::Other(format!("{path} {why} Accept one side, or merge it in another program. Nothing was saved."));
+    // in the index a link is a file with its target as text
+    let entries = runner::run(repo, &["ls-files", "-u", "-z", "--", &runner::literal(path)])?;
+    if entries.split('\0').any(|e| e.starts_with("120000 ")) {
+        return Err(cannot("is a link to another file on at least one side."));
+    }
+    if entries.split('\0').any(|e| e.starts_with("160000 ")) {
+        return Err(cannot("is a submodule."));
+    }
+    let raw = [stage(repo, 1, path), stage(repo, 2, path), stage(repo, 3, path)];
+    let has_bom = |n: usize| raw[n].as_ref().map(|b| b.starts_with(BOM));
+    let bom = has_bom(1).or(has_bom(2)).unwrap_or(false);
+    let bodies = raw.each_ref().map(|r| r.as_ref().map(|b| b.strip_prefix(BOM).unwrap_or(b)));
+    let present: Vec<&[u8]> = bodies.iter().flatten().copied().collect();
+    let Some(stored) = encoding::certain(&present) else {
+        return Err(cannot("has a text encoding that git-tools does not know for certain, or its sides have different ones."));
+    };
+    // with this attribute git keeps UTF-8 and writes the file in another encoding
+    let attr = runner::run(repo, &["check-attr", "-z", "working-tree-encoding", "--", path])?;
+    let encoding = match attr.split('\0').nth(2).unwrap_or("unspecified") {
+        "unspecified" | "unset" | "set" | "" => stored,
+        name => match Encoding::by_name(name) {
+            Some(e) if stored == Encoding::Utf8 => e,
+            _ => return Err(cannot(&format!("has the text encoding {name}, which git-tools cannot write."))),
+        },
+    };
+    let text = bodies.map(|b| b.and_then(|b| stored.decode(b)));
+    Ok(Sides { text, encoding, bom })
 }
 
 pub fn conflict_versions(repo: &Path, path: &str) -> GitResult<ConflictVersions> {
     check_path(path)?;
-    let (base, ours, theirs) = (stage(repo, 1, path), stage(repo, 2, path), stage(repo, 3, path));
+    let [base, ours, theirs] = sides(repo, path)?.text;
     let tmp = std::env::temp_dir().join(format!(
         "git-tools-merge-{}-{}",
         std::process::id(),
@@ -46,8 +88,7 @@ pub fn conflict_versions(repo: &Path, path: &str) -> GitResult<ConflictVersions>
     };
     let result = (|| -> GitResult<String> {
         let (o, b, t) = (write("ours", &ours)?, write("base", &base)?, write("theirs", &theirs)?);
-        let out = runner::command(repo)
-            .args(["merge-file", "-p", "--diff3", "-L", "Yours", "-L", "Base", "-L", "Theirs"])
+        let out = runner::command(repo, &["merge-file", "-p", "--diff3", "-L", "Yours", "-L", "Base", "-L", "Theirs"])?
             .arg(&o)
             .arg(&b)
             .arg(&t)
@@ -62,10 +103,25 @@ pub fn conflict_versions(repo: &Path, path: &str) -> GitResult<ConflictVersions>
     Ok(ConflictVersions { base, ours, theirs, merged: result? })
 }
 
-/// Save the resolved content and mark the file resolved.
+/// Save the resolved content in the encoding of the file and mark it resolved.
 pub fn resolve_conflict(repo: &Path, path: &str, content: &str) -> GitResult<()> {
+    runner::require_trust(repo)?;
     check_path(path)?;
-    std::fs::write(repo.join(path), content)?;
+    let Sides { encoding, bom, .. } = sides(repo, path)?;
+    let body = encoding
+        .encode(content)
+        .map_err(|c| GitError::Other(format!("“{c}” cannot be written in {}, the text encoding of {path}. Nothing was saved.", encoding.name())))?;
+    let file = repo.join(path);
+    if file.is_symlink() {
+        return Err(GitError::Other(format!("{path} is a link to another file. Nothing was saved.")));
+    }
+    if let Some(Ok(folder)) = file.parent().map(Path::canonicalize)
+        && !folder.starts_with(repo.canonicalize()?)
+    {
+        return Err(GitError::Other(format!("{path} is outside the repository: a folder in its path is a link. Nothing was saved.")));
+    }
+    let mark = if bom { BOM } else { &[] };
+    std::fs::write(file, [mark, &body].concat())?;
     runner::run(repo, &["add", "--", &runner::literal(path)]).map(|_| ())
 }
 

@@ -36,3 +36,13 @@ export interface TagInfo { name: string; target: string; annotated: boolean; mes
 export interface BlameLine { hash: string; author: string; time: number; summary: string }
 export type SideStatus = "Modified" | "Added" | "Deleted";
 export interface ConflictSides { path: string; ours: SideStatus; theirs: SideStatus }
+
+/** Whether git may run what the folder brings along, and what of that there is. */
+export interface TrustInfo {
+  trust: "unknown" | "trusted" | "restricted";
+  /** changes, history and the like can be shown now */
+  readable: boolean;
+  settings: string[];
+  hooks: string[];
+  problem: string | null;
+}

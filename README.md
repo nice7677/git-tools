@@ -90,6 +90,7 @@ npm run tauri dev                                  # run in development mode
 npm test                                           # frontend tests (Vitest)
 cargo test --manifest-path src-tauri/Cargo.toml    # backend tests
 npm run tauri build                                # installer for the current OS
+npm run tauri build -- --config src-tauri/tauri.test-build.json  # "git-tools-test": own settings, runs next to the real one
 ```
 
 Build output goes to `src-tauri/target/release/bundle/`. On GitHub, `.github/workflows/build.yml` builds installers for macOS, Windows and Linux.

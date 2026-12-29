@@ -75,13 +75,13 @@ pub fn stash_save(repo: &Path, message: Option<&str>, include_untracked: bool) -
 /// Apply (or pop) a stash. Conflicts are not an error: the output is returned and status shows them.
 pub fn stash_apply(repo: &Path, reference: &str, pop: bool) -> GitResult<String> {
     runner::plain(&[reference])?;
-    let args = [if pop { "pop" } else { "apply" }, reference];
-    let out = runner::command(repo).arg("stash").args(args).output()?;
+    let args = ["stash", if pop { "pop" } else { "apply" }, reference];
+    let out = runner::command(repo, &args)?.output()?;
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     if out.status.success() || status(repo)?.iter().any(|c| c.kind == ChangeKind::Conflicted) {
         Ok(text)
     } else {
-        Err(GitError::Command { args: format!("stash {}", args.join(" ")), code: out.status.code().unwrap_or(-1), stderr: text })
+        Err(GitError::Command { args: args.join(" "), code: out.status.code().unwrap_or(-1), stderr: text })
     }
 }
 

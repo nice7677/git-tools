@@ -17,6 +17,8 @@ import { MergeWindow } from "./features/merge/MergeWindow";
 import { UpdateDialog } from "./features/branches/UpdateDialog";
 import { TagDialog } from "./features/branches/TagDialog";
 import { StashDialog } from "./features/stash/StashDialog";
+import { TrustDialog } from "./features/trust/TrustDialog";
+import { TrustBanner, TrustNeeded } from "./features/trust/TrustNotice";
 import { openProject, WelcomeScreen } from "./features/welcome/WelcomeScreen";
 import { api } from "./api/git";
 import { useShortcuts } from "./shortcuts";
@@ -60,6 +62,7 @@ export default function App() {
     else api.initialRepo().then((p) => { if (p) openProject(p); }).catch(() => {});
   }, []);
   const repo = useStore((s) => s.repo);
+  const readable = useStore((s) => s.trust?.readable ?? true);
   const leftTool = useStore((s) => s.leftTool);
   const bottomTool = useStore((s) => s.bottomTool);
   const { setLeftTool, setBottomTool } = useStore.getState();
@@ -67,10 +70,10 @@ export default function App() {
 
   return (
     <>
-      {!repo ? <WelcomeScreen /> : (
+      {!repo ? <WelcomeScreen /> : !readable ? <TrustNeeded /> : (
         <Workbench
           key={repo}
-          toolbar={<Toolbar />}
+          toolbar={<><Toolbar /><TrustBanner /></>}
           stripe={<ToolStripe
             top={[{ id: "commit", icon: "commit", title: `Commit (${alt}0)`, active: leftTool === "commit", onClick: () => setLeftTool(leftTool ? null : "commit") }]}
             bottom={[{ id: "git", icon: "branch", title: `Git (${alt}9)`, active: bottomTool === "git", onClick: () => setBottomTool(bottomTool ? null : "git") }]} />}
@@ -80,16 +83,17 @@ export default function App() {
           status={<StatusBar />}
         />
       )}
-      {repo && <ErrorBoundary label="BranchesPopup"><BranchesPopup /></ErrorBoundary>}
-      {repo && <ErrorBoundary label="PushDialog"><PushDialog /></ErrorBoundary>}
-      {repo && <ErrorBoundary label="ConflictsDialog"><ConflictsDialog /></ErrorBoundary>}
-      {repo && <ErrorBoundary label="MergeWindow"><MergeWindow /></ErrorBoundary>}
-      {repo && <ErrorBoundary label="UpdateDialog"><UpdateDialog /></ErrorBoundary>}
-      {repo && <ErrorBoundary label="TagDialog"><TagDialog /></ErrorBoundary>}
-      {repo && <ErrorBoundary label="StashDialog"><StashDialog /></ErrorBoundary>}
-      {repo && ext.overlays.map((O, i) => <ErrorBoundary key={i} label="Dialog"><O /></ErrorBoundary>)}
+      {repo && readable && <ErrorBoundary label="BranchesPopup"><BranchesPopup /></ErrorBoundary>}
+      {repo && readable && <ErrorBoundary label="PushDialog"><PushDialog /></ErrorBoundary>}
+      {repo && readable && <ErrorBoundary label="ConflictsDialog"><ConflictsDialog /></ErrorBoundary>}
+      {repo && readable && <ErrorBoundary label="MergeWindow"><MergeWindow /></ErrorBoundary>}
+      {repo && readable && <ErrorBoundary label="UpdateDialog"><UpdateDialog /></ErrorBoundary>}
+      {repo && readable && <ErrorBoundary label="TagDialog"><TagDialog /></ErrorBoundary>}
+      {repo && readable && <ErrorBoundary label="StashDialog"><StashDialog /></ErrorBoundary>}
+      {repo && readable && ext.overlays.map((O, i) => <ErrorBoundary key={i} label="Dialog"><O /></ErrorBoundary>)}
       <ContextMenu />
       <DialogHost />
+      <TrustDialog />
       <Notifications />
     </>
   );

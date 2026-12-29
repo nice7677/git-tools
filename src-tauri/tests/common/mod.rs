@@ -19,8 +19,35 @@ pub fn git_in(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).to_string()
 }
 
+/// Every repository counts as trusted until `TestRepo::distrust` or `distrust` was called.
+pub fn install_trust() {
+    git_tools_lib::git::runner::set_trust(|repo| !repo.join(".git/untrusted-by-the-test").exists() && !beside(repo).exists());
+}
+
+fn beside(repo: &Path) -> PathBuf {
+    repo.with_file_name(format!("{}.untrusted", repo.file_name().unwrap_or_default().to_string_lossy()))
+}
+
+/// Also for folders whose `.git` is a file.
+pub fn distrust(repo: &Path) {
+    std::fs::write(beside(repo), "").unwrap();
+}
+
+/// A program at `file` that adds `name` to the file `ran`, then does `then`.
+#[cfg(unix)]
+pub fn program(file: &Path, ran: &Path, name: &str, then: &str) -> String {
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, format!("#!/bin/sh\necho '{name}' >> '{}'\n{then}\n", ran.display())).unwrap();
+    std::fs::set_permissions(file, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    file.to_str().unwrap().to_string()
+}
+
 impl TestRepo {
+    pub fn distrust(&self) {
+        std::fs::write(self.dir.path().join(".git/untrusted-by-the-test"), "").unwrap();
+    }
     pub fn new() -> Self {
+        install_trust();
         let dir = TempDir::new().unwrap();
         git_in(dir.path(), &["init", "-q", "-b", "main"]);
         git_in(dir.path(), &["config", "user.name", "Tester"]);

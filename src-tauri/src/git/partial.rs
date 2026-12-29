@@ -130,8 +130,8 @@ pub fn parse_hunks(diff: &str) -> Vec<Hunk> {
 
 /// Run git with literal pathspecs, optionally against another index file and with stdin data.
 fn git(repo: &Path, index: Option<&Path>, args: &[&str], stdin: Option<&[u8]>) -> GitResult<Vec<u8>> {
-    let mut c = runner::command(repo);
-    c.args(args).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut c = runner::command(repo, args)?;
+    c.stdout(Stdio::piped()).stderr(Stdio::piped());
     if let Some(i) = index {
         c.env("GIT_INDEX_FILE", i);
     }
@@ -345,6 +345,7 @@ fn op_label(kind: ops::OpKind) -> &'static str {
 /// files (which must be tracked, modified files). The working tree is not modified; other files'
 /// index state is kept. Returns the new HEAD hash.
 pub fn commit_partial(repo: &Path, message: &str, amend: bool, whole_paths: &[String], partial: &[PartialSelection]) -> GitResult<String> {
+    runner::require_trust(repo)?;
     if message.trim().is_empty() {
         return Err(GitError::Other("Commit message is empty".into()));
     }

@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./invoke";
 import type { CommitInfo } from "./types";
 
 export type TodoAction = "Pick" | "Reword" | "Edit" | "Squash" | "Fixup" | "Drop";

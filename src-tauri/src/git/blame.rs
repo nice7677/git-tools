@@ -20,7 +20,7 @@ pub fn blame(repo: &Path, path: &str) -> GitResult<Vec<BlameLine>> {
     if rel.is_absolute() || rel.components().any(|c| matches!(c, Component::ParentDir | Component::RootDir | Component::Prefix(_))) {
         return Err(GitError::Other(format!("Invalid path: {path}")));
     }
-    let raw = runner::run_bytes(repo, &["blame", "--porcelain", "--", path])?;
+    let raw = runner::run_bytes(repo, &["blame", "--no-textconv", "--porcelain", "--", path])?;
     Ok(parse_porcelain(&String::from_utf8_lossy(&raw)))
 }
 

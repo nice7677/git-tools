@@ -59,6 +59,8 @@ pub fn list_branches(repo: &Path) -> GitResult<Vec<BranchInfo>> {
 }
 
 pub fn head_info(repo: &Path) -> GitResult<HeadInfo> {
+    // the steps below take a failure for "there is none"; a refusal must not look like that
+    runner::command(repo, &["rev-parse"])?;
     let has_commits = has_head(repo);
     let branch = runner::run(repo, &["symbolic-ref", "-q", "--short", "HEAD"]).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
     let detached_hash = if branch.is_none() && has_commits {
@@ -133,7 +135,7 @@ pub fn rename_branch(repo: &Path, old: &str, new: &str) -> GitResult<()> {
 pub fn merge_into_current(repo: &Path, name: &str) -> GitResult<String> {
     runner::plain(&[name])?;
     super::ops::ensure_no_operation(repo)?;
-    let out = runner::command(repo).args(["merge", "--no-edit", name]).output()?;
+    let out = runner::command(repo, &["merge", "--no-edit", name])?.output()?;
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     if out.status.success() {
         return Ok(text);

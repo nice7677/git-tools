@@ -112,6 +112,7 @@ pub fn add_to_vcs(repo: &Path, paths: &[String]) -> GitResult<()> {
 
 /// Delete untracked files from disk. Paths must stay inside the repository.
 pub fn delete_unversioned(repo: &Path, paths: &[String]) -> GitResult<()> {
+    runner::require_trust(repo)?;
     for p in paths {
         let rel = Path::new(p);
         if rel.is_absolute() || rel.components().any(|c| matches!(c, Component::ParentDir | Component::RootDir | Component::Prefix(_))) {

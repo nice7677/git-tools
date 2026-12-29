@@ -3,10 +3,14 @@ pub mod commands;
 pub mod commands_history;
 pub mod commands_irebase;
 pub mod commands_partial;
+pub mod commands_trust;
+pub mod config_file;
+pub mod encoding;
 pub mod error;
 pub mod git;
 pub mod recent;
 pub mod state;
+pub mod trust;
 pub mod watcher;
 pub mod window_router;
 
@@ -37,11 +41,16 @@ pub fn run() {
         })
         .setup(|app| {
             let file = commands::recent_file(app.handle());
-            app.manage(state::AppState::new(file));
+            let state = state::AppState::new(file);
+            let trust = state.trust.clone();
+            git::runner::set_trust(move |repo| trust.get(repo) == trust::Trust::Trusted);
+            app.manage(state);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::open_repo,
+            commands_trust::trust_state,
+            commands_trust::trust_set,
             commands::initial_repo,
             commands::recent_list,
             commands::recent_remove,

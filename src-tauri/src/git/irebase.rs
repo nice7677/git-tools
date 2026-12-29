@@ -86,6 +86,7 @@ fn validate(entries: &[TodoEntry], commits: &[CommitInfo]) -> GitResult<()> {
 
 /// Run `git rebase -i` with the given plan. Stopping on conflicts or at an `edit` is not an error.
 pub fn interactive_rebase(repo: &Path, from: &str, entries: &[TodoEntry]) -> GitResult<String> {
+    runner::require_trust(repo)?;
     ops::ensure_no_operation(repo)?;
     let commits = rebase_todo(repo, from)?;
     validate(entries, &commits)?;
@@ -123,9 +124,8 @@ pub fn interactive_rebase(repo: &Path, from: &str, entries: &[TodoEntry]) -> Git
         None => "--root".to_string(),
     };
     let args = ["rebase", "-i", base.as_str()];
-    let out = runner::command(repo)
+    let out = runner::command(repo, &args)?
         .env("GIT_SEQUENCE_EDITOR", format!("cp {}", sh_quote(&todo_file)))
-        .args(args)
         .output()?;
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     let stopped = ops::operation_state(repo)?.is_some();

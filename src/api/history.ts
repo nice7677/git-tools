@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./invoke";
 import type { ChangeKind, CommitInfo, FileChange } from "./types";
 
 /** A commit in a file's history; `path` is the file's path in that commit, `origPath` its path in the parent when renamed. */

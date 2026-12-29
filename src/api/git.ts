@@ -1,11 +1,13 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./invoke";
 import type {
   BlameLine, BranchInfo, ConflictSides, CommitInfo, ConflictVersions, FileChange, FileContent, HeadInfo, LogFilter, LogPage, OpKind, OpState,
-  RecentProject, StashEntry, StashFile, TagInfo,
+  RecentProject, StashEntry, StashFile, TagInfo, TrustInfo,
 } from "./types";
 
 export const api = {
   openRepo: (path: string) => invoke<string>("open_repo", { path }),
+  trustState: (repo: string) => invoke<TrustInfo>("trust_state", { repo }),
+  trustSet: (repo: string, trusted: boolean) => invoke<TrustInfo>("trust_set", { repo, trusted }),
   initialRepo: () => invoke<string | null>("initial_repo"),
   recentList: () => invoke<RecentProject[]>("recent_list"),
   recentRemove: (path: string) => invoke<RecentProject[]>("recent_remove", { path }),

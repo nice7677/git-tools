@@ -13,7 +13,7 @@ pub fn git_binary() -> PathBuf {
         .get_or_init(|| {
             let exe = if cfg!(windows) { "git.exe" } else { "git" };
             if let Some(paths) = std::env::var_os("PATH") {
-                for dir in std::env::split_paths(&paths) {
+                for dir in std::env::split_paths(&paths).filter(|d| d.is_absolute()) {
                     let p = dir.join(exe);
                     if p.is_file() {
                         return p;
@@ -34,8 +34,162 @@ pub fn git_binary() -> PathBuf {
         .clone()
 }
 
-/// A `git` Command preconfigured for non-interactive, parse-stable use in `repo`.
-pub fn command(repo: &Path) -> Command {
+type IsTrusted = Box<dyn Fn(&Path) -> bool + Send + Sync>;
+static IS_TRUSTED: OnceLock<IsTrusted> = OnceLock::new();
+
+/// Who knows whether a folder is trusted. Without it none is.
+pub fn set_trust(f: impl Fn(&Path) -> bool + Send + Sync + 'static) {
+    let _ = IS_TRUSTED.set(Box::new(f));
+}
+
+pub fn is_trusted(repo: &Path) -> bool {
+    IS_TRUSTED.get().is_some_and(|f| f(repo))
+}
+
+/// How every refusal for want of trust begins; the window looks for it (`src/api/invoke.ts`).
+const NOT_TRUSTED: &str = "Folder not trusted";
+
+/// For what changes something, also without git: only in a trusted folder.
+pub fn require_trust(repo: &Path) -> GitResult<()> {
+    if is_trusted(repo) {
+        return Ok(());
+    }
+    Err(GitError::Other(format!("{NOT_TRUSTED}: this action can run programs that the folder brings along. Trust the folder to use it.")))
+}
+
+/// Settings a repository may have to be read before its folder is trusted. Many others name a program that git runs or
+/// make it connect to a server, and new ones come with new versions. So what is not known to be harmless is not.
+fn harmless(key: &str) -> bool {
+    let name = key.rsplit('.').next().unwrap_or("");
+    let plain = key.matches('.').count() == 1;
+    match key.split('.').next().unwrap_or("") {
+        "user" | "branch" | "alias" | "color" | "advice" | "gui" | "init" => true,
+        "core" => matches!(
+            name,
+            "repositoryformatversion" | "filemode" | "bare" | "logallrefupdates" | "ignorecase" | "precomposeunicode" | "symlinks" | "autocrlf" | "eol"
+                | "safecrlf" | "quotepath" | "abbrev" | "longpaths" | "compression" | "bigfilethreshold" | "untrackedcache" | "checkstat" | "trustctime"
+                | "preloadindex" | "sparsecheckout" | "sparsecheckoutcone" | "excludesfile" | "attributesfile" | "whitespace" | "commentchar" | "worktree"
+                | "protecthfs" | "protectntfs" | "sharedrepository" | "commitgraph" | "multipackindex" | "hidedotfiles"
+        ),
+        "remote" => matches!(name, "url" | "pushurl" | "fetch" | "push" | "tagopt" | "prune" | "prunetags" | "mirror" | "skipfetchall" | "skipdefaultupdate" | "gh-resolved"),
+        "url" => matches!(name, "insteadof" | "pushinsteadof"),
+        "submodule" => !plain && matches!(name, "url" | "active" | "branch" | "ignore"),
+        "extensions" => matches!(name, "objectformat" | "compatobjectformat" | "refstorage" | "worktreeconfig" | "noop" | "preciousobjects" | "relativeworktrees"),
+        "pull" => matches!(name, "rebase" | "ff"),
+        "push" => matches!(name, "default" | "followtags" | "autosetupremote"),
+        "fetch" => matches!(name, "prune" | "prunetags" | "parallel" | "all"),
+        "merge" => plain && matches!(name, "ff" | "conflictstyle" | "renames" | "directoryrenames" | "renamelimit"),
+        "rebase" => matches!(name, "autosquash" | "autostash" | "updaterefs"),
+        "commit" => matches!(name, "gpgsign" | "verbose" | "cleanup"),
+        "tag" => matches!(name, "gpgsign" | "sort"),
+        "status" => matches!(name, "showuntrackedfiles" | "renames" | "short" | "branch"),
+        "log" => matches!(name, "date" | "follow" | "decorate" | "showsignature"), // `command` turns the last one off
+        "diff" => plain && matches!(name, "algorithm" | "renames" | "renamelimit" | "context" | "colormoved" | "mnemonicprefix" | "noprefix" | "indentheuristic"),
+        "rerere" => matches!(name, "enabled" | "autoupdate"),
+        "gc" => matches!(name, "auto" | "autodetach" | "pruneexpire" | "reflogexpire" | "reflogexpireunreachable"),
+        "maintenance" => plain && matches!(name, "auto" | "strategy"),
+        "receive" => matches!(name, "autogc" | "denycurrentbranch" | "denynonfastforwards"),
+        "http" => name == "postbuffer",
+        "lfs" => name == "repositoryformatversion",
+        "filter" => name == "required",
+        _ => false,
+    }
+}
+
+/// The repository's own settings (with those they include) that are not known to be harmless.
+pub fn doubtful_settings(repo: &Path) -> GitResult<Vec<String>> {
+    let raw = run_unchecked(repo, &["config", "--list", "--show-scope", "-z"])?;
+    let mut fields = raw.split('\0');
+    let mut found: Vec<String> = Vec::new();
+    while let (Some(scope), Some(entry)) = (fields.next(), fields.next()) {
+        let key = entry.split_once('\n').map_or(entry, |(key, _)| key);
+        if matches!(scope, "local" | "worktree") && !harmless(key) && !found.iter().any(|f| f == key) {
+            found.push(key.to_string());
+        }
+    }
+    Ok(found)
+}
+
+/// The hooks that lie in the repository.
+pub fn own_hooks(repo: &Path) -> GitResult<Vec<String>> {
+    let common = run_unchecked(repo, &["rev-parse", "--git-common-dir"])?;
+    let dir = repo.join(common.trim_end_matches(['\r', '\n'])).join("hooks");
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .map(|d| d.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| !n.ends_with(".sample") && !n.starts_with('.')).collect())
+        .unwrap_or_default();
+    names.sort();
+    Ok(names)
+}
+
+/// Commands that change nothing and reach no other repository.
+fn only_reads(args: &[&str]) -> bool {
+    matches!(
+        args,
+        ["status" | "diff" | "diff-tree" | "log" | "cat-file" | "blame" | "rev-parse" | "for-each-ref" | "ls-tree" | "ls-files" | "rev-list" | "merge-base" | "name-rev" | "merge-file" | "check-attr", ..]
+            | ["symbolic-ref", "-q", "--short", "HEAD"]
+            | ["stash", "list", ..]
+            | ["remote"]
+            | ["remote", "get-url", ..]
+            | ["ls-remote", "--get-url", ..]
+            | ["config", "--list", ..]
+    )
+}
+
+/// A folder with the insides of a `.git`, but not called that, can be part of a repository like any other files, settings
+/// included. So git must not find such a one by itself. Bare repositories go on working as remotes and with worktrees.
+const BARE: &str = "This folder is the inside of a Git repository (a “bare” one), stored as ordinary files. It may have come with a download, and its settings can start programs, so git-tools does not open it. Open the project folder instead. If the repository is your own, make a working folder for it in a terminal: git worktree add ../my-folder";
+
+/// `Err` when git could run something here that the folder brought along.
+fn check(repo: &Path, args: &[&str]) -> GitResult<()> {
+    if !only_reads(args) {
+        return require_trust(repo);
+    }
+    match doubtful_settings(repo)?.first() {
+        Some(key) => Err(GitError::Other(format!("{NOT_TRUSTED}: its Git settings contain “{key}”, which can make Git run a program or connect to a server, even to list the changes."))),
+        None => Ok(()),
+    }
+}
+
+/// For the few commands that only find or list things and cannot run a program, whatever the settings say:
+/// `rev-parse` of folders, `config --list`.
+pub(super) fn run_unchecked(dir: &Path, args: &[&str]) -> GitResult<String> {
+    let out = base_command(dir, false).args(args).output().map_err(|e| GitError::Io(format!("failed to start git: {e}")))?;
+    if !out.status.success() {
+        if String::from_utf8_lossy(&out.stderr).contains("safe.bareRepository") {
+            return Err(GitError::Other(BARE.into()));
+        }
+        return Err(fail(args, out.status.code(), &out.stderr));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// A `git` Command with `args`, preconfigured for non-interactive, parse-stable use in `repo`. `Err` when the folder is
+/// not trusted and git could run something it brought along, or would change it.
+pub fn command(repo: &Path, args: &[&str]) -> GitResult<Command> {
+    // asked beforehand: as an option of the command itself it would also reach the git in the user's hooks
+    if let Err(e @ GitError::Other(_)) = run_unchecked(repo, &["rev-parse", "--git-dir"]) {
+        return Err(e);
+    }
+    if is_trusted(repo) {
+        let mut c = base_command(repo, true);
+        c.args(args);
+        return Ok(c);
+    }
+    check(repo, args)?;
+    let mut c = base_command(repo, false);
+    // submodules have settings of their own, so git must not look for changes in them
+    let more: &[&str] = match args[0] {
+        "status" => &["--ignore-submodules=dirty"],
+        "diff" => &["--ignore-submodules=dirty", "--no-ext-diff", "--no-textconv"],
+        "log" | "diff-tree" => &["--no-ext-diff", "--no-textconv"],
+        "blame" => &["--no-textconv"],
+        _ => &[],
+    };
+    c.arg(args[0]).args(more).args(&args[1..]);
+    Ok(c)
+}
+
+fn base_command(repo: &Path, trusted: bool) -> Command {
     let mut c = Command::new(git_binary());
     c.current_dir(repo)
         .env("GIT_TERMINAL_PROMPT", "0")
@@ -52,6 +206,13 @@ pub fn command(repo: &Path) -> Command {
         .env("LANG", "C")
         .args(["-c", "core.quotepath=false", "-c", "color.ui=false"])
         .stdin(Stdio::null());
+    if !trusted {
+        // on top of `check`, should a setting slip through
+        c.env("GIT_NO_LAZY_FETCH", "1")
+            .env("GIT_ALLOW_PROTOCOL", "")
+            .args(["-c", "core.fsmonitor=", "-c", "core.hooksPath=/dev/null", "-c", "log.showSignature=false"])
+            .args(["-c", "safe.bareRepository=explicit"]);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -64,7 +225,7 @@ pub fn command(repo: &Path) -> Command {
 /// itself, but a repository can contain them.
 pub fn plain(names: &[&str]) -> GitResult<()> {
     match names.iter().find(|n| n.starts_with('-')) {
-        Some(n) => Err(GitError::Other(format!("“{n}” begins with a dash, so Git would take it for an option. Nothing was done."))),
+        Some(n) => Err(GitError::Other(format!("“{n}” begins with a dash, so Git would take it for an option. Nothing was done. Give it another name in a terminal first; for a branch: git branch -m -- '{n}' new-name"))),
         None => Ok(()),
     }
 }
@@ -92,8 +253,7 @@ fn fail(args: &[&str], code: Option<i32>, stderr: &[u8]) -> GitError {
 
 /// Run git and return raw stdout bytes; non-zero exit is an error carrying stderr.
 pub fn run_bytes(repo: &Path, args: &[&str]) -> GitResult<Vec<u8>> {
-    let out = command(repo)
-        .args(args)
+    let out = command(repo, args)?
         .output()
         .map_err(|e| GitError::Io(format!("failed to start git: {e}")))?;
     if !out.status.success() {
@@ -109,8 +269,7 @@ pub fn run(repo: &Path, args: &[&str]) -> GitResult<String> {
 
 /// Run git, delivering each stdout/stderr line (split on `\n` or `\r`) to `on_line(line, is_stderr)`.
 pub fn run_streaming(repo: &Path, args: &[&str], mut on_line: impl FnMut(&str, bool)) -> GitResult<()> {
-    let mut child = command(repo)
-        .args(args)
+    let mut child = command(repo, args)?
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
