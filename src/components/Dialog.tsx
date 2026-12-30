@@ -2,9 +2,9 @@ import { ReactNode, useEffect, useRef, useState } from "react";
 import { useStore } from "../store";
 import { useLayer } from "./useLayer";
 
-export function Modal({ title, children, footer, onClose, width = 460 }: { title: string; children: ReactNode; footer: ReactNode; onClose: () => void; width?: number }) {
+export function Modal({ title, children, footer, onClose, width = 460, question }: { title: string; children: ReactNode; footer: ReactNode; onClose: () => void; width?: number; question?: boolean }) {
   const layer = useRef<HTMLDivElement>(null);
-  useLayer(layer, { modal: true, onEscape: onClose });
+  useLayer(layer, { modal: true, kind: question ? "question" : undefined, onEscape: onClose });
   return (
     <div ref={layer} data-layer tabIndex={-1} style={{ position: "fixed", inset: 0, background: "var(--overlay)", display: "grid", placeItems: "center", outline: "none" }}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -30,7 +30,7 @@ export function DialogHost() {
   const finish = (ok: boolean) => { useStore.setState({ dialog: null }); d.resolve({ ok, value: value.trim(), checked }); };
   const okDisabled = d.kind === "prompt" && !value.trim();
   return (
-    <Modal title={d.title} onClose={() => finish(false)} footer={<>
+    <Modal question title={d.title} onClose={() => finish(false)} footer={<>
       <button className="btn" onClick={() => finish(false)}>Cancel</button>
       <button className="btn primary" disabled={okDisabled} autoFocus={d.kind === "confirm"}
         style={d.danger ? { background: "var(--error)", borderColor: "var(--error)" } : undefined} onClick={() => finish(true)}>{d.okLabel ?? "OK"}</button>

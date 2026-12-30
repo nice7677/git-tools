@@ -8,7 +8,7 @@ export function TrustDialog() {
   const { info, repo, forAction, resolve } = ask;
   const things = found(info);
   return (
-    <Modal title="Do you trust this folder?" width={540} onClose={() => resolve("later")} footer={<>
+    <Modal question title="Do you trust this folder?" width={540} onClose={() => resolve("later")} footer={<>
       {/* Enter must never trust */}
       {forAction
         ? <button className="btn" autoFocus onClick={() => resolve("later")}>Cancel</button>

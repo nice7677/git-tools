@@ -1,8 +1,8 @@
 import { RefObject, useLayoutEffect, useRef } from "react";
 import { frontModal, type Layer, pushLayer, reachable, removeLayer } from "./layers";
 
-/** Registers the element of `ref` as the front layer for as long as `open` holds. It needs the LAYER attribute. */
-export function useLayer(ref: RefObject<HTMLElement | null>, { open = true, modal, onEscape }: { open?: boolean; modal: boolean; onEscape?: () => void }) {
+/** Registers the element of `ref` as a layer for as long as `open` holds. It needs the LAYER attribute. */
+export function useLayer(ref: RefObject<HTMLElement | null>, { open = true, modal, kind, onEscape }: { open?: boolean } & Omit<Layer, "el">) {
   const escape = useRef(onEscape);
   // where the focus was before this opened: read while rendering, as autoFocus comes before the effects
   const before = useRef<Element | null>(null);
@@ -14,10 +14,15 @@ export function useLayer(ref: RefObject<HTMLElement | null>, { open = true, moda
   useLayoutEffect(() => {
     const el = ref.current;
     if (!open || !el) return;
-    const layer: Layer = { el, modal, onEscape: closable ? () => escape.current?.() : undefined };
-    el.style.zIndex = String(pushLayer(layer));
-    if (modal && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
+    const layer: Layer = { el, modal, kind, onEscape: closable ? () => escape.current?.() : undefined };
+    pushLayer(layer);
     const back = before.current;
+    const front = frontModal();
+    if (modal && front && !front.el.contains(document.activeElement)) {
+      // behind a question: the focus stays there
+      if (front !== layer && back instanceof HTMLElement && front.el.contains(back)) back.focus({ preventScroll: true });
+      else front.el.focus({ preventScroll: true });
+    }
     return () => {
       removeLayer(layer);
       // once it is gone, and unless something else has taken the focus
@@ -27,5 +32,5 @@ export function useLayer(ref: RefObject<HTMLElement | null>, { open = true, moda
         else frontModal()?.el.focus({ preventScroll: true });
       });
     };
-  }, [ref, open, modal, closable]);
+  }, [ref, open, modal, kind, closable]);
 }

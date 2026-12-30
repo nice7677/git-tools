@@ -43,7 +43,7 @@ export function ContextMenu() {
   const menu = useStore((s) => s.menu);
   const hide = useStore((s) => s.hideMenu);
   const layer = useRef<HTMLDivElement>(null);
-  useLayer(layer, { open: !!menu, modal: false, onEscape: hide });
+  useLayer(layer, { open: !!menu, modal: false, kind: "menu", onEscape: hide });
   useEffect(() => {
     if (!menu) return;
     const close = () => hide();

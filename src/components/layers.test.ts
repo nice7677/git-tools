@@ -4,6 +4,7 @@ import { frontModal, type Layer, LAYER, OVER_LAYERS, pushLayer, reachable, remov
 /** As much of an element as the layers need. */
 class El {
   focus = vi.fn();
+  style = { zIndex: "" };
   constructor(private parent?: El, private attr?: string) {}
   contains(o: El | undefined): boolean { for (; o; o = o.parent) if (o === this) return true; return false; }
   closest(sel: string): El | null { return sel === `[${this.attr}]` ? this : (this.parent?.closest(sel) ?? null); }
@@ -13,18 +14,23 @@ const dom = (e: El) => e as unknown as HTMLElement;
 let handlers: Record<string, (e: unknown) => void>;
 let stop: () => void;
 let opened: Layer[];
-const open = (modal = true, escape = true) => {
+const open = (modal = true, escape = true, kind?: Layer["kind"]) => {
   const el = new El(undefined, LAYER);
   const onEscape = vi.fn();
-  const layer: Layer = { el: dom(el), modal, onEscape: escape ? onEscape : undefined };
+  const layer: Layer = { el: dom(el), modal, kind, onEscape: escape ? onEscape : undefined };
   opened.push(layer);
-  return { el, layer, onEscape, z: pushLayer(layer) };
+  pushLayer(layer);
+  return { el, layer, onEscape, z: Number(el.style.zIndex) };
 };
-const press = (key: string, repeat = false) => {
-  const e = { key, repeat, preventDefault: vi.fn(), stopImmediatePropagation: vi.fn() };
-  handlers.keydown(e);
+/** Sends an event; returns whether it was kept from everything else. */
+const send = (type: string, props: object) => {
+  const e = { type, preventDefault: vi.fn(), stopImmediatePropagation: vi.fn(), ...props };
+  handlers[type](e);
   return e.stopImmediatePropagation.mock.calls.length > 0;
 };
+const press = (key: string, repeat = false) => send("keydown", { key, repeat });
+const click = (timeStamp: number, detail: number, clientX = 100) =>
+  [send("mousedown", { button: 0, timeStamp, detail, clientX, clientY: 100 }), send("click", { detail })];
 
 beforeEach(() => {
   handlers = {}; opened = [];
@@ -77,6 +83,71 @@ describe("layers", () => {
     expect(press("Enter", true)).toBe(true);
     expect(press("Enter")).toBe(false);
     expect(press("Enter", true)).toBe(false);
+  });
+
+  it("keeps a held key from a new window also when another key is pressed meanwhile", () => {
+    press("Enter");
+    open();
+    press("Shift");
+    expect(press("Enter", true)).toBe(true);
+    expect(press("Enter")).toBe(false);
+  });
+
+  it("does not press a button with the rest of a key that has closed a window", () => {
+    const stash = open();
+    expect(press("Enter")).toBe(false);
+    removeLayer(stash.layer);
+    expect(send("keypress", { key: "Enter" })).toBe(true);
+    expect(send("keyup", { key: "Enter" })).toBe(true);
+    press("Enter");
+    expect(send("keypress", { key: "Enter" })).toBe(false);
+    expect(send("keyup", { key: "Enter" })).toBe(false);
+  });
+
+  it("leaves Escape and Enter to the input method while it composes", () => {
+    const { onEscape } = open();
+    for (const how of [{ isComposing: true }, { keyCode: 229 }]) {
+      const preventDefault = vi.fn();
+      for (const key of ["Escape", "Enter"]) expect(send("keydown", { key, preventDefault, ...how })).toBe(true);
+      expect(preventDefault).not.toHaveBeenCalled();
+      expect(send("keydown", { key: "ㅎ", ...how })).toBe(false);
+    }
+    expect(onEscape).not.toHaveBeenCalled();
+    press("Escape");
+    expect(onEscape).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not use the second press of a double click in a window that the first one opened", () => {
+    expect(click(1000, 1)).toEqual([false, false]);
+    const confirm = open();
+    expect(click(1200, 2)).toEqual([true, true]);
+    expect(click(1400, 3)).toEqual([true, true]);
+    expect(click(3000, 1)).toEqual([false, false]);
+    expect(click(3200, 2)).toEqual([false, false]);
+    removeLayer(confirm.layer);
+    // quickly, but somewhere else
+    expect(click(3400, 1, 300)).toEqual([false, false]);
+    open();
+    // the same place, counted as a click of its own
+    expect(click(3600, 1, 301)).toEqual([true, true]);
+  });
+
+  it("keeps a question in front of a window that opens by itself", () => {
+    const merge = open(true, false), question = open(true, true, "question"), list = open();
+    expect(list.z).toBeGreaterThan(merge.z);
+    expect(list.z).toBeLessThan(question.z);
+    expect(frontModal()).toBe(question.layer);
+    press("Escape");
+    expect(question.onEscape).toHaveBeenCalledTimes(1);
+    expect(list.onEscape).not.toHaveBeenCalled();
+  });
+
+  it("shows a menu in front of the notifications, until a window opens", () => {
+    const dialog = open(), menu = open(false, true, "menu");
+    expect(menu.z).toBeGreaterThan(980);
+    expect(frontModal()).toBe(dialog.layer);
+    open(true, true, "question");
+    expect(menu.onEscape).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the focus out of what is behind a window", () => {
