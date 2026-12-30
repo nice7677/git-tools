@@ -11,10 +11,35 @@ pub fn has_head(repo: &Path) -> bool {
 }
 
 
-/// Files in which the index differs from HEAD; with `D` as `filter` only those it has as deleted.
-fn staged(repo: &Path, filter: &str) -> GitResult<HashSet<String>> {
-    let raw = runner::run_bytes(repo, &["diff", "--cached", "--name-only", "--no-renames", "--ignore-submodules=none", &format!("--diff-filter={filter}"), "-z"])?;
-    Ok(raw.split(|&b| b == 0).filter(|p| !p.is_empty()).map(|p| String::from_utf8_lossy(p).into_owned()).collect())
+/// How the selected changes get into an index: `gone` are taken out, then `add` are put in.
+/// (`git add` fails for a file that is out already, and in the place of a deleted file it takes a whole folder.)
+#[derive(Default)]
+pub(super) struct Staging { pub gone: Vec<String>, pub add: Vec<String> }
+
+impl Staging {
+    pub fn of<'a>(repo: &Path, selected: impl Iterator<Item = &'a FileChange>) -> Self {
+        let mut out = Staging::default();
+        for c in selected {
+            let deleted = c.kind == ChangeKind::Deleted || (c.kind == ChangeKind::Conflicted && is_plain_folder(&repo.join(&c.path)));
+            if deleted { &mut out.gone } else { &mut out.add }.push(c.path.clone());
+            out.gone.extend(c.orig_path.clone());
+        }
+        out
+    }
+
+    /// Takes `gone` out of the index `idx` (of the real one if None).
+    pub fn remove(&self, repo: &Path, idx: Option<&Path>) -> GitResult<()> {
+        if self.gone.is_empty() {
+            return Ok(());
+        }
+        let names: String = self.gone.iter().map(|p| format!("{p}\0")).collect();
+        super::partial::git(repo, idx, &["update-index", "--force-remove", "-z", "--stdin"], Some(names.as_bytes())).map(|_| ())
+    }
+}
+
+/// A folder that is neither a link nor a repository.
+fn is_plain_folder(path: &Path) -> bool {
+    path.symlink_metadata().is_ok_and(|m| m.is_dir()) && !path.join(".git").exists()
 }
 
 /// Commit exactly `paths` (IntelliJ model: no visible staging area).
@@ -24,13 +49,14 @@ pub fn commit(repo: &Path, message: &str, paths: &[String], amend: bool) -> GitR
         return Err(GitError::Other("Commit message is empty".into()));
     }
     let index_commit = super::ops::needs_index_commit(repo);
+    let op = super::ops::operation_state(repo)?.map(|s| s.kind);
     if paths.is_empty() {
-        // an operation that leaves our side as it is has nothing to select, but is still to be finished
-        let finish = index_commit && super::ops::operation_state(repo)?.is_some_and(|s| s.kind != OpKind::Rebase);
-        if finish && !staged(repo, "")?.is_empty() {
+        // a merge that leaves our side as it is has nothing to select, but is still to be finished
+        let merging = op == Some(OpKind::Merge);
+        if merging && !runner::run_bytes(repo, &["diff", "--cached", "--name-only", "--ignore-submodules=none", "-z"])?.is_empty() {
             return Err(GitError::Other("This commit would include changes that are not selected. Select them to commit.".into()));
         }
-        if !finish && (index_commit || !amend) {
+        if !merging && (index_commit || !amend) {
             return Err(GitError::Other("No files selected to commit".into()));
         }
     }
@@ -51,25 +77,17 @@ pub fn commit(repo: &Path, message: &str, paths: &[String], amend: bool) -> GitR
         }
     }
 
+    let staging = Staging::of(repo, changes.iter().filter(|c| selected.contains(c.path.as_str())));
     if index_commit {
         // partial commits are not allowed during a merge/cherry-pick/revert: stage the selection and commit the index
-        // `git add` fails for what is deleted already, as it finds it nowhere
-        let gone = staged(repo, "D")?;
-        let mut to_stage: Vec<String> = Vec::new();
-        for c in changes.iter().filter(|c| selected.contains(c.path.as_str())) {
-            if c.kind != ChangeKind::Deleted || !gone.contains(&c.path) {
-                to_stage.push(c.path.clone());
-            }
-            to_stage.extend(c.orig_path.iter().filter(|o| !gone.contains(*o)).cloned());
+        staging.remove(repo, None)?;
+        if !staging.add.is_empty() {
+            run_with_paths(repo, &["add", "-A"], &staging.add)?;
         }
-        if !to_stage.is_empty() {
-            run_with_paths(repo, &["add", "-A"], &to_stage)?;
-        }
-        let mut args = vec!["commit", "-q", "-m", message];
-        if paths.is_empty() {
-            args.push("--allow-empty");
-        }
-        runner::run(repo, &args)?;
+        runner::run(repo, &["commit", "-q", "-m", message])?;
+    } else if op.is_none() && has_head(repo) && staging.gone.iter().any(|p| is_plain_folder(&repo.join(p))) {
+        // `git commit` cannot commit a deletion when a folder took the place of the file
+        return super::partial::commit_partial(repo, message, amend, paths, &[]);
     } else {
         if !to_add.is_empty() {
             run_with_paths(repo, &["add"], &to_add)?;

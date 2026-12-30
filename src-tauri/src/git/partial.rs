@@ -8,7 +8,7 @@
 use super::runner;
 use super::status::status;
 use super::types::ChangeKind;
-use super::{commit::has_head, ops};
+use super::{commit::{has_head, Staging}, ops};
 use crate::error::{GitError, GitResult};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -129,7 +129,7 @@ pub fn parse_hunks(diff: &str) -> Vec<Hunk> {
 // ---------------------------------------------------------------- git helpers
 
 /// Run git with literal pathspecs, optionally against another index file and with stdin data.
-fn git(repo: &Path, index: Option<&Path>, args: &[&str], stdin: Option<&[u8]>) -> GitResult<Vec<u8>> {
+pub(super) fn git(repo: &Path, index: Option<&Path>, args: &[&str], stdin: Option<&[u8]>) -> GitResult<Vec<u8>> {
     let mut c = runner::command(repo, args)?;
     c.stdout(Stdio::piped()).stderr(Stdio::piped());
     if let Some(i) = index {
@@ -376,16 +376,8 @@ pub fn commit_partial(repo: &Path, message: &str, amend: bool, whole_paths: &[St
         }
     }
     let wanted: HashSet<&str> = whole_paths.iter().map(|s| s.as_str()).collect();
-    let mut pathspec: Vec<String> = Vec::new();
-    for c in changes.iter().filter(|c| wanted.contains(c.path.as_str()) && !partial_paths.contains(c.path.as_str())) {
-        pathspec.push(c.path.clone());
-        if c.kind == ChangeKind::Renamed
-            && let Some(o) = &c.orig_path
-        {
-            pathspec.push(o.clone());
-        }
-    }
-    if pathspec.is_empty() && patches.is_empty() && !amend {
+    let staging = Staging::of(repo, changes.iter().filter(|c| wanted.contains(c.path.as_str()) && !partial_paths.contains(c.path.as_str())));
+    if staging.gone.is_empty() && staging.add.is_empty() && patches.is_empty() && !amend {
         return Err(GitError::Other("No changes selected to commit".into()));
     }
 
@@ -398,8 +390,9 @@ pub fn commit_partial(repo: &Path, message: &str, amend: bool, whole_paths: &[St
         let _ = std::fs::remove_file(&tmp.0);
         git(repo, idx, &["read-tree", "HEAD"], None)?;
     }
-    if !pathspec.is_empty() {
-        git_with_paths(repo, idx, &["add", "-A"], &pathspec)?;
+    staging.remove(repo, idx)?;
+    if !staging.add.is_empty() {
+        git_with_paths(repo, idx, &["add", "-A"], &staging.add)?;
     }
     for (path, patch) in &patches {
         git(repo, idx, &["apply", "--cached", "--recount", "--whitespace=nowarn", "-"], Some(patch.as_bytes()))
@@ -413,7 +406,8 @@ pub fn commit_partial(repo: &Path, message: &str, amend: bool, whole_paths: &[St
     drop(tmp);
 
     // the real index entries of everything committed now match the new HEAD
-    let mut committed = pathspec;
+    staging.remove(repo, None)?;
+    let mut committed = staging.add;
     committed.extend(patches.into_iter().map(|(p, _)| p));
     if !committed.is_empty() {
         git_with_paths(repo, None, &["reset", "-q"], &committed)?;

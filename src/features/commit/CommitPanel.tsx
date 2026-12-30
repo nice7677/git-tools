@@ -68,13 +68,13 @@ export function CommitPanel() {
 
   const doCommit = async (andPush: boolean) => {
     const paths = changes.filter((c) => checked.has(c.path)).map((c) => c.path);
-    // an operation that leaves our side as it is has nothing to select, but is still to be finished;
+    // a merge that leaves our side as it is has nothing to select, but is still to be finished;
     // the backend refuses if anything would be committed that is not selected
-    const onlyFinish = !paths.length && !!op && op.kind !== "Rebase" && !changes.some((c) => c.kind === "Conflicted");
+    const onlyFinish = !paths.length && op?.kind === "Merge" && !changes.some((c) => c.kind === "Conflicted");
     if (!paths.length && !amend && !onlyFinish) { notify("warning", "No changes selected for commit"); return; }
     if (!message.trim()) { notify("warning", "Specify commit message"); msgRef.current?.focus(); return; }
     const subject = message.trim().split("\n")[0];
-    const done = onlyFinish ? `Committed: ${subject}` : `${paths.length} file${paths.length === 1 ? "" : "s"} committed: ${subject}`;
+    const done = onlyFinish ? `Merge finished: ${subject}` : `${paths.length} file${paths.length === 1 ? "" : "s"} committed: ${subject}`;
     const { selections: sel, sigs } = usePartial.getState();
     const partialPaths = paths.filter((p) => sel[p]);
     setBusy(true);

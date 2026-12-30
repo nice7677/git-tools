@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chosenText, parseDiff3, resultText } from "./diff3";
+import { chosenText, parseDiff3, resultText, withFileEnds } from "./diff3";
 import { forEditor, matchLines, restoreEndings, splitLines } from "./lineEndings";
 
 const conflict = (ours: string, base: string, theirs: string) => `<<<<<<< Yours\n${ours}||||||| Base\n${base}=======\n${theirs}>>>>>>> Theirs\n`;
@@ -74,5 +74,20 @@ it("each choice gives the file as if it was made of the bytes of that side", () 
     });
     const want = resultText(segments, [c1, c2]).text;
     expect(restoreEndings(text, want)).toBe(want);
+  }
+});
+
+/** `git merge-file` ends the last line of each side with the ending that the text has, `\n` or `\r\n`. */
+it("keeps a carriage return at the end of the file", () => {
+  for (const added of ["\n", "\r\n"]) for (const [o, t] of [["x\r", "y\r"], ["x\r", "y"], ["x", "y\r"], ["x\r\r", "y"], ["x\n", "y\r"], ["", "y\r"]]) {
+    const git = (s: string) => (!s || s.endsWith("\n") ? s : s + added);
+    const file = { ours: `a${added}${o}`, base: `a${added}b`, theirs: `a${added}${t}` };
+    const merged = `a${added}` + conflict(git(o), git("b"), git(t)).replace(/(Yours|Base|=======|Theirs)\n/g, `$1${added}`);
+    const segments = withFileEnds(parseDiff3(merged), file);
+    for (const [choice, want] of [["ours", file.ours], ["theirs", file.theirs], [null, file.base], ["both", file.ours + (git(o) === o ? "" : added) + t]] as const) {
+      const text = resultText(segments, [choice]).text;
+      expect(text).toBe(want);
+      expect(restoreEndings(forEditor(text), text)).toBe(want);
+    }
   }
 });

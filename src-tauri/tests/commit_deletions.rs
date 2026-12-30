@@ -164,30 +164,83 @@ fn nothing_left(kind: OpKind) -> TestRepo {
 }
 
 #[test]
-fn finish_an_operation_that_changes_nothing() {
+fn finish_a_merge_that_changes_nothing() {
     let mut failed = Vec::new();
-    for kind in [OpKind::Merge, OpKind::CherryPick, OpKind::Revert] {
-        for others in [false, true] {
-            let r = nothing_left(kind);
-            if others {
-                r.write("새 파일.txt", "n\n");
-                r.write("keep.txt", "changed\n");
-            }
-            let before = listed(&r);
-            if let Err(e) = commit(r.path(), "done", &[], false) {
-                failed.push(format!("{kind:?}, other changes {others}: {e}"));
-                continue;
-            }
-            assert_eq!(operation_state(r.path()).unwrap(), None, "{kind:?}");
-            assert_eq!(parents(&r), if kind == OpKind::Merge { 2 } else { 1 });
-            assert_eq!(r.git(&["log", "-1", "--format=%s"]).trim(), "done");
-            // what was not selected is neither in the commit nor lost
-            assert_eq!(in_head(&r), ["keep.txt"]);
-            assert_eq!(r.git(&["show", "HEAD:keep.txt"]), "k\n");
-            assert_eq!(listed(&r), before);
+    for others in [&[][..], &["새 파일.txt"], &["keep.txt"], &["keep.txt", "새 파일.txt"]] {
+        let r = nothing_left(OpKind::Merge);
+        others.iter().for_each(|f| r.write(f, "mine\n"));
+        assert_eq!(listed(&r), others);
+        if let Err(e) = commit(r.path(), "done", &[], false) {
+            failed.push(format!("{others:?}: {e}"));
+            continue;
         }
+        assert_eq!(operation_state(r.path()).unwrap(), None);
+        assert_eq!(parents(&r), 2);
+        // what was not selected is neither in the commit nor lost
+        assert_eq!(in_head(&r), ["keep.txt"]);
+        assert_eq!(r.git(&["show", "HEAD:keep.txt"]), "k\n");
+        assert_eq!(listed(&r), others);
     }
     assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// As in git: "Skip" is the way to finish these.
+#[test]
+fn an_empty_cherry_pick_or_revert_is_skipped() {
+    for kind in [OpKind::CherryPick, OpKind::Revert] {
+        let r = nothing_left(kind);
+        r.write("keep.txt", "mine\n");
+        let head = r.git(&["rev-parse", "HEAD"]);
+        for amend in [false, true] {
+            assert!(commit(r.path(), "done", &[], amend).is_err(), "{kind:?}");
+        }
+        skip_op(r.path(), kind).unwrap();
+        assert_eq!(operation_state(r.path()).unwrap(), None, "{kind:?}");
+        assert_eq!((r.git(&["rev-parse", "HEAD"]), r.read("keep.txt")), (head, "mine\n".into()), "{kind:?}");
+    }
+}
+
+/// A folder took the place of a deleted file. Only the deletion is selected.
+#[test]
+fn a_deletion_does_not_bring_the_files_of_a_folder_in_its_place() {
+    let mut wrong = Vec::new();
+    for (way, added) in [("commit", false), ("commit", true), ("amend", false), ("amend", true), ("partial", false), ("partial", true), ("merge", false), ("merge", true)] {
+        for name in ["g", "한글 [g]"] {
+            let r = if way == "merge" { deleted_by_theirs(OpKind::Merge, &["f.txt"], true) } else { TestRepo::new() };
+            if way == "merge" { r.git(&["merge", "--abort"]); }
+            r.write(name, "x\n");
+            r.write("keep.txt", "k\n");
+            r.commit_all("g");
+            if way == "merge" {
+                merge(&r, "feat");
+                accept_side(r.path(), &paths(&["f.txt"]), "theirs").unwrap();
+            }
+            std::fs::remove_file(r.path().join(name)).unwrap();
+            let inside = format!("{name}/mine.txt");
+            r.write(&inside, "mine\n");
+            if added { r.git(&["--literal-pathspecs", "add", "-A", "--", name]); }
+            let selected = if way == "merge" { paths(&[name, "f.txt", "other.txt"]) } else { paths(&[name]) };
+            let done = if way == "partial" {
+                git_tools_lib::git::partial::commit_partial(r.path(), "done", false, &selected, &[])
+            } else {
+                commit(r.path(), "done", &selected, way == "amend")
+            };
+            let what = format!("{way}, {name}, added: {added}");
+            // git commits the whole index in a merge, also what was added to it by hand
+            let want: Vec<String> = if way == "merge" && added { { let mut all = vec!["keep.txt".into(), "other.txt".into(), inside.clone()]; all.sort(); all } } else if way == "merge" { paths(&["keep.txt", "other.txt"]) } else { paths(&["keep.txt"]) };
+            match done {
+                Err(e) => wrong.push(format!("{what}: {e}")),
+                Ok(_) if in_head(&r) != want => wrong.push(format!("{what}: {:?}", in_head(&r))),
+                Ok(_) => {
+                    assert_eq!(r.read(&inside), "mine\n", "{what}");
+                    let kind = status(r.path()).unwrap().into_iter().map(|c| (c.path, c.kind)).collect::<Vec<_>>();
+                    let left = match (way, added) { ("merge", true) => vec![], (_, true) => vec![(inside, ChangeKind::Added)], _ => vec![(inside, ChangeKind::Unversioned)] };
+                    assert_eq!(kind, left, "{what}");
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// A file added to the index is a change like any other: it is not committed without being asked.

@@ -49,12 +49,17 @@ export function parseDiff3(text: string): Segment[] {
 
 /**
  * `git merge-file` ends every side of a conflict with a line ending, also where the file has none at its end.
- * `atEnd` then holds the sides as they are in the files.
+ * `atEnd` then holds the sides as they are in the files. A `\r` before what git has added can belong to the file.
  */
 export function withFileEnds(segments: Segment[], files: Record<Side, string | null>): Segment[] {
   const last = segments[segments.length - 1];
   if (last?.kind !== "conflict") return segments;
-  const end = (s: Side) => ((files[s] ?? "\n").endsWith("\n") ? last[s] : last[s].replace(/\r?\n$/, ""));
+  const end = (s: Side) => {
+    const file = files[s] ?? "\n";
+    if (file.endsWith("\n")) return last[s];
+    const less = last[s].replace(/\n$/, "");
+    return file.endsWith(less) ? less : less.replace(/\r$/, "");
+  };
   return [...segments.slice(0, -1), { ...last, atEnd: { ours: end("ours"), base: end("base"), theirs: end("theirs") } }];
 }
 
