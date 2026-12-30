@@ -20,6 +20,11 @@ export function sideLabels(op: OpState | null): { ours: string; theirs: string }
   return { ours: `Yours (${op.headLabel})`, theirs: `Theirs (${op.otherLabel})` };
 }
 
+/** Tell which files were left alone as something else has resolved them, or the merge is over. */
+export function reportResolved(files: string[]) {
+  if (files.length) useStore.getState().notify("info", "Already resolved", `Not in conflict any more, so nothing was changed:\n${files.join("\n")}`);
+}
+
 /** Report the outcome of a history command that may stop on conflicts. */
 export function reportOutcome(title: string, out: string, done: string) {
   const s = useStore.getState();

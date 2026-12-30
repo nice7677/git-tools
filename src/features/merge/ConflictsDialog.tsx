@@ -4,7 +4,8 @@ import type { ConflictSides } from "../../api/types";
 import { Modal } from "../../components/Dialog";
 import { Icon } from "../../components/Icon";
 import { confirmDialog, useStore } from "../../store";
-import { sideLabels } from "./opActions";
+import { reportResolved, sideLabels } from "./opActions";
+import { resolving, useResolving } from "./resolving";
 
 export function ConflictsDialog() {
   const open = useStore((s) => s.conflictsOpen);
@@ -15,6 +16,7 @@ export function ConflictsDialog() {
   // derive outside the selector: a selector returning a fresh array re-renders forever
   const files = useMemo(() => changes.filter((c) => c.kind === "Conflicted").map((c) => c.path), [changes]);
   const { setConflictsOpen, setMergeFile, notify, refresh } = useStore.getState();
+  const busy = useResolving((s) => s.busy);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [sides, setSides] = useState<Record<string, ConflictSides>>({});
   useEffect(() => {
@@ -30,16 +32,17 @@ export function ConflictsDialog() {
   const selected = files.filter((f) => sel.has(f));
 
   const accept = async (side: "ours" | "theirs") => {
-    if (!selected.length) return;
+    if (!selected.length || busy) return;
     const name = side === "ours" ? labels.ours : labels.theirs;
     if (!await confirmDialog("Accept " + name, `Resolve ${selected.length} file${selected.length === 1 ? "" : "s"} by taking ${name} entirely?`, { okLabel: "Accept" })) return;
-    try { await api.acceptSide(repo, selected, side); } catch (e) { notify("error", "Resolve failed", errText(e)); }
-    refresh();
+    await resolving(async () => {
+      try { reportResolved(await api.acceptSide(repo, selected, side)); } catch (e) { notify("error", "Resolve failed", errText(e)); }
+    }, refresh);
   };
 
   const merge = async () => {
     const f = selected[0];
-    if (!f) return;
+    if (!f || busy) return;
     try {
       const v = await api.conflictVersions(repo, f);
       if (v.ours === null || v.theirs === null) {
@@ -73,9 +76,9 @@ export function ConflictsDialog() {
           ))}
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 8, width: 150 }}>
-          <button className="btn" disabled={!selected.length} onClick={() => accept("ours")}>Accept Yours</button>
-          <button className="btn" disabled={!selected.length} onClick={() => accept("theirs")}>Accept Theirs</button>
-          <button className="btn primary" disabled={selected.length !== 1 || sides[selected[0]]?.ours === "Deleted" || sides[selected[0]]?.theirs === "Deleted"}
+          <button className="btn" disabled={!selected.length || busy} onClick={() => accept("ours")}>Accept Yours</button>
+          <button className="btn" disabled={!selected.length || busy} onClick={() => accept("theirs")}>Accept Theirs</button>
+          <button className="btn primary" disabled={busy || selected.length !== 1 || sides[selected[0]]?.ours === "Deleted" || sides[selected[0]]?.theirs === "Deleted"}
             title={selected.length === 1 && (sides[selected[0]]?.ours === "Deleted" || sides[selected[0]]?.theirs === "Deleted") ? "Deleted on one side — accept a side instead" : undefined}
             onClick={merge}>Merge…</button>
         </div>

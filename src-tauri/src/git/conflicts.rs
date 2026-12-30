@@ -5,6 +5,7 @@ use crate::encoding::{self, Encoding, BOM};
 use crate::error::{GitError, GitResult};
 use serde::Serialize;
 use std::path::{Component, Path, PathBuf};
+use std::sync::Mutex;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -46,6 +47,21 @@ fn stage(repo: &Path, n: u8, path: &str) -> Option<Vec<u8>> {
     runner::run_bytes(repo, &["cat-file", "blob", &format!(":{n}:{path}")]).ok()
 }
 
+/// What the index has of a file in conflict: mode and stage (1 base, 2 ours, 3 theirs). Empty when it is not in conflict.
+fn unmerged(repo: &Path, path: &str) -> GitResult<Vec<(String, u8)>> {
+    let raw = runner::run(repo, &["ls-files", "-u", "-z", "--", &runner::literal(path)])?;
+    Ok(raw.split('\0').filter_map(|e| {
+        let (info, name) = e.split_once('\t')?;
+        let mut info = info.split(' ');
+        let (mode, stage) = (info.next()?, info.nth(1)?);
+        // for a folder git lists what is in it
+        (name == path).then(|| Some((mode.to_string(), stage.parse().ok()?)))?
+    }).collect())
+}
+
+/// Held while a conflict is resolved, so that a second answer sees what the first one did.
+static RESOLVING: Mutex<()> = Mutex::new(());
+
 /// The three versions of a conflicted file as text.
 struct Sides {
     /// base, ours, theirs; without byte-order marks
@@ -58,16 +74,19 @@ struct Sides {
 /// `Err` when the file cannot be merged as text, or saving it could damage it.
 fn sides(repo: &Path, path: &str) -> GitResult<Sides> {
     let cannot = |why: &str| GitError::Other(format!("{path} {why} Accept one side, or merge it in another program. Nothing was saved."));
+    let entries = unmerged(repo, path)?;
+    if entries.is_empty() {
+        return Err(GitError::Other(format!("{path} is not in conflict any more. Nothing was saved.")));
+    }
     if let Some(link) = link_in(repo, path) {
         let what = if link == path { "is a link to another place on the disk.".into() } else { format!("cannot be saved: {link}, which it is in, is a link to another place on the disk.") };
         return Err(cannot(&what));
     }
     // in the index a link is a file with its target as text
-    let entries = runner::run(repo, &["ls-files", "-u", "-z", "--", &runner::literal(path)])?;
-    if entries.split('\0').any(|e| e.starts_with("120000 ")) {
+    if entries.iter().any(|(mode, _)| mode == "120000") {
         return Err(cannot("is a link to another file on at least one side."));
     }
-    if entries.split('\0').any(|e| e.starts_with("160000 ")) {
+    if entries.iter().any(|(mode, _)| mode == "160000") {
         return Err(cannot("is a submodule."));
     }
     let raw = [stage(repo, 1, path), stage(repo, 2, path), stage(repo, 3, path)];
@@ -126,6 +145,7 @@ pub fn conflict_versions(repo: &Path, path: &str) -> GitResult<ConflictVersions>
 pub fn resolve_conflict(repo: &Path, path: &str, content: &str) -> GitResult<()> {
     runner::require_trust(repo)?;
     check_path(path)?;
+    let _one = RESOLVING.lock().unwrap_or_else(|e| e.into_inner());
     let Sides { encoding, bom, .. } = sides(repo, path)?;
     let body = encoding
         .encode(content)
@@ -136,16 +156,23 @@ pub fn resolve_conflict(repo: &Path, path: &str, content: &str) -> GitResult<()>
 }
 
 /// Resolve files by taking one side entirely ("ours" or "theirs"); a side that deleted the file deletes it.
-pub fn accept_side(repo: &Path, paths: &[String], side: &str) -> GitResult<()> {
+/// Files that are not in conflict any more are left as they are; returns which.
+pub fn accept_side(repo: &Path, paths: &[String], side: &str) -> GitResult<Vec<String>> {
+    runner::require_trust(repo)?;
     let n = match side {
         "ours" => 2,
         "theirs" => 3,
         _ => return Err(GitError::Other(format!("Unknown side: {side}"))),
     };
+    let _one = RESOLVING.lock().unwrap_or_else(|e| e.into_inner());
+    let mut left = Vec::new();
     for p in paths {
         check_path(p)?;
         let spec = runner::literal(p);
-        if stage(repo, n, p).is_some() {
+        let entries = unmerged(repo, p)?;
+        if entries.is_empty() {
+            left.push(p.clone());
+        } else if entries.iter().any(|(_, stage)| *stage == n) {
             runner::run(repo, &["checkout", &format!("--{side}"), "--", &spec])?;
             runner::run(repo, &["add", "--", &spec])?;
         } else {
@@ -154,7 +181,7 @@ pub fn accept_side(repo: &Path, paths: &[String], side: &str) -> GitResult<()> {
             runner::run(repo, &[&["rm", "-q", "--ignore-unmatch"][..], index_only, &["--", &spec]].concat())?;
         }
     }
-    Ok(())
+    Ok(left)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

@@ -60,7 +60,8 @@ export const api = {
   conflictVersions: (repo: string, path: string) => invoke<ConflictVersions>("conflict_versions", { repo, path }),
   conflictSides: (repo: string) => invoke<ConflictSides[]>("conflict_sides", { repo }),
   resolveConflict: (repo: string, path: string, content: string) => invoke<void>("resolve_conflict", { repo, path, content }),
-  acceptSide: (repo: string, paths: string[], side: "ours" | "theirs") => invoke<void>("accept_side", { repo, paths, side }),
+  /** returns the files that were not in conflict any more; they are left as they are */
+  acceptSide: (repo: string, paths: string[], side: "ours" | "theirs") => invoke<string[]>("accept_side", { repo, paths, side }),
 
   stashList: (repo: string) => invoke<StashEntry[]>("stash_list", { repo }),
   stashSave: (repo: string, message: string | null, includeUntracked: boolean) => invoke<void>("stash_save", { repo, message, includeUntracked }),

@@ -499,7 +499,7 @@ pub async fn resolve_conflict(app: AppHandle, repo: String, path: String, conten
 }
 
 #[tauri::command]
-pub async fn accept_side(app: AppHandle, repo: String, paths: Vec<String>, side: String) -> GitResult<()> {
+pub async fn accept_side(app: AppHandle, repo: String, paths: Vec<String>, side: String) -> GitResult<Vec<String>> {
     let label = format!("git checkout --{side} {}", paths.join(" "));
     mutate(app, repo, label, move |p| conflicts::accept_side(&p, &paths, &side)).await
 }

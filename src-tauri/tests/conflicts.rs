@@ -382,3 +382,82 @@ fn a_file_and_a_link_in_the_same_place() {
         }
     }
 }
+
+/// `f.txt` was in conflict when it was shown, but is not any more: resolved, merge committed, merge aborted.
+fn no_longer_in_conflict() -> Vec<(&'static str, TestRepo)> {
+    type Way = (&'static str, fn(&TestRepo));
+    let ways: [Way; 4] = [
+        ("our side taken", |r| { accept_side(r.path(), &["f.txt".into()], "ours").unwrap(); }),
+        ("their side taken", |r| { accept_side(r.path(), &["f.txt".into()], "theirs").unwrap(); }),
+        ("committed", |r| { resolve_conflict(r.path(), "f.txt", "done\n").unwrap(); r.git(&["commit", "-q", "-m", "merged"]); }),
+        ("aborted", |r| { r.git(&["merge", "--abort"]); }),
+    ];
+    ways.into_iter().map(|(name, way)| {
+        let r = TestRepo::new();
+        conflicted(&r, "f.txt", Some("b\n"), "o\n", "t\n");
+        way(&r);
+        assert!(still_conflicted(&r).is_empty(), "{name}");
+        (name, r)
+    }).collect()
+}
+
+fn state(r: &TestRepo) -> (Option<String>, String, String) {
+    (std::fs::read_to_string(r.path().join("f.txt")).ok(), r.git(&["ls-files", "-s"]), r.git(&["status", "--porcelain"]))
+}
+
+#[test]
+fn accepting_a_side_leaves_a_file_alone_that_is_not_in_conflict() {
+    let mut changed = Vec::new();
+    for side in ["ours", "theirs"] {
+        for (name, r) in no_longer_in_conflict() {
+            let before = state(&r);
+            let left = accept_side(r.path(), &["f.txt".into()], side);
+            if state(&r) != before { changed.push(format!("{name}, then {side}: {:?}", state(&r).0)); }
+            else { assert_eq!(left.unwrap(), ["f.txt"], "{name}, then {side}"); }
+        }
+    }
+    assert!(changed.is_empty(), "{changed:#?}");
+}
+
+#[test]
+fn saving_a_merge_leaves_a_file_alone_that_is_not_in_conflict() {
+    let mut changed = Vec::new();
+    for (name, r) in no_longer_in_conflict() {
+        r.write("f.txt", "newer work\n");
+        let before = state(&r);
+        let saved = resolve_conflict(r.path(), "f.txt", "from the merge window\n");
+        if state(&r) != before { changed.push(name); }
+        else { assert!(saved.unwrap_err().to_string().contains("not in conflict"), "{name}"); }
+    }
+    assert!(changed.is_empty(), "{changed:#?}");
+}
+
+#[test]
+fn a_file_that_is_not_in_conflict_cannot_be_merged() {
+    for (name, r) in no_longer_in_conflict() {
+        let e = conflict_versions(r.path(), "f.txt").map(|v| v.merged).expect_err(name).to_string();
+        assert!(e.contains("not in conflict"), "{name}: {e}");
+    }
+}
+
+#[test]
+fn the_other_files_are_still_resolved() {
+    let r = bracket_conflict();
+    accept_side(r.path(), &["i.txt".into()], "ours").unwrap();
+    assert_eq!(accept_side(r.path(), &["i.txt".into(), "[id].txt".into()], "theirs").unwrap(), ["i.txt"]);
+    assert_eq!((r.read("i.txt"), r.read("[id].txt")), ("ours\n".into(), "theirs\n".into()));
+}
+
+/// Two answers for the same file at the same time.
+#[test]
+fn accepting_a_side_twice_at_once_keeps_the_file() {
+    for round in 0..6 {
+        let r = TestRepo::new();
+        conflicted(&r, "f.txt", Some("b\n"), "o\n", "t\n");
+        std::thread::scope(|s| {
+            for _ in 0..4 { s.spawn(|| { let _ = accept_side(r.path(), &["f.txt".into()], "ours"); }); }
+        });
+        assert_eq!(state(&r).0.as_deref(), Some("o\n"), "round {round}");
+        assert_eq!(state(&r).2, "", "round {round}");
+    }
+}

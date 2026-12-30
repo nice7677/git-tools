@@ -9,7 +9,8 @@ import { confirmDialog, useStore } from "../../store";
 import { languageForPath, monaco } from "../diff/monacoSetup";
 import { chosenText, Choice, parseDiff3, resultText, Segment, withFileEnds } from "./diff3";
 import { forEditor, restoreEndings } from "./lineEndings";
-import { sideLabels } from "./opActions";
+import { reportResolved, sideLabels } from "./opActions";
+import { resolving, useResolving } from "./resolving";
 import { useEditorTheme } from "../../theme/theme";
 
 const EDITOR_OPTS: editor.IStandaloneEditorConstructionOptions = {
@@ -28,6 +29,7 @@ export function MergeWindow() {
   const repo = useStore((s) => s.repo);
   const op = useStore((s) => s.op);
   const { setMergeFile, notify, refresh } = useStore.getState();
+  const busy = useResolving((s) => s.busy);
   const [v, setV] = useState<ConflictVersions | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [current, setCurrent] = useState(0);
@@ -153,8 +155,13 @@ export function MergeWindow() {
 
   const acceptWhole = async (side: "ours" | "theirs") => {
     if (!await confirmDialog("Accept " + (side === "ours" ? labels.ours : labels.theirs), "Replace the whole result with this side?", { okLabel: "Accept" })) return;
-    try { await api.acceptSide(repo, [path], side); notify("success", `Resolved ${path}`); close(); } catch (e) { notify("error", "Resolve failed", errText(e)); }
-    refresh();
+    await resolving(async () => {
+      try {
+        const left = await api.acceptSide(repo, [path], side);
+        if (left.length) reportResolved(left); else notify("success", `Resolved ${path}`);
+        close();
+      } catch (e) { notify("error", "Resolve failed", errText(e)); }
+    }, refresh);
   };
 
   const save = async () => {
@@ -164,8 +171,9 @@ export function MergeWindow() {
     const content = restoreEndings(edited, resultText(segments, choices.current).text, [v.ours ?? "", v.theirs ?? "", v.base ?? ""]);
     const left = resolved.filter((x) => !x).length;
     if (left > 0 && !await confirmDialog("Unresolved Conflicts", `${left} conflict${left === 1 ? " is" : "s are"} not resolved yet (they keep the base text).\nSave the result and mark the file as resolved?`, { okLabel: "Save and Finish" })) return;
-    try { await api.resolveConflict(repo, path, content); notify("success", `Resolved ${path}`); close(); } catch (e) { notify("error", "Save failed", errText(e)); }
-    refresh();
+    await resolving(async () => {
+      try { await api.resolveConflict(repo, path, content); notify("success", `Resolved ${path}`); close(); } catch (e) { notify("error", "Save failed", errText(e)); }
+    }, refresh);
   };
 
   const unresolved = resolved.filter((x) => !x).length;
@@ -210,11 +218,11 @@ export function MergeWindow() {
           </div>
         )}
         <div style={{ height: 48, display: "flex", alignItems: "center", gap: 8, padding: "0 12px", borderTop: "1px solid var(--border)" }}>
-          <button className="btn" onClick={() => acceptWhole("ours")}>Accept Left</button>
-          <button className="btn" onClick={() => acceptWhole("theirs")}>Accept Right</button>
+          <button className="btn" disabled={busy} onClick={() => acceptWhole("ours")}>Accept Left</button>
+          <button className="btn" disabled={busy} onClick={() => acceptWhole("theirs")}>Accept Right</button>
           <span style={{ flex: 1 }} />
           <button className="btn" onClick={close}>Cancel</button>
-          <button className="btn primary" disabled={!v} onClick={save}>Apply</button>
+          <button className="btn primary" disabled={!v || busy} onClick={save}>Apply</button>
         </div>
       </div>
     </div>
