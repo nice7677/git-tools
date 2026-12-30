@@ -10,16 +10,24 @@ pub fn has_head(repo: &Path) -> bool {
 }
 
 
+/// Files that the index has as deleted already: `git add` fails for them, as it finds them nowhere.
+fn staged_deletions(repo: &Path) -> GitResult<HashSet<String>> {
+    let raw = runner::run_bytes(repo, &["diff", "--cached", "--name-only", "--no-renames", "--diff-filter=D", "-z"])?;
+    Ok(raw.split(|&b| b == 0).filter(|p| !p.is_empty()).map(|p| String::from_utf8_lossy(p).into_owned()).collect())
+}
+
 /// Commit exactly `paths` (IntelliJ model: no visible staging area).
 /// Other files' index state is left untouched. Returns the new HEAD hash.
 pub fn commit(repo: &Path, message: &str, paths: &[String], amend: bool) -> GitResult<String> {
     if message.trim().is_empty() {
         return Err(GitError::Other("Commit message is empty".into()));
     }
-    if paths.is_empty() && !amend {
+    let changes = status(repo)?;
+    // a merge that leaves our side as it is has no changes, but is still to be finished
+    let only_finish = changes.is_empty() && super::ops::is_merging(repo);
+    if paths.is_empty() && !amend && !only_finish {
         return Err(GitError::Other("No files selected to commit".into()));
     }
-    let changes = status(repo)?;
     let selected: HashSet<&str> = paths.iter().map(|s| s.as_str()).collect();
     let mut pathspec: Vec<String> = Vec::new();
     let mut to_add: Vec<String> = Vec::new();
@@ -38,8 +46,16 @@ pub fn commit(repo: &Path, message: &str, paths: &[String], amend: bool) -> GitR
 
     if super::ops::needs_index_commit(repo) {
         // partial commits are not allowed during a merge/cherry-pick/revert: stage the selection and commit the index
-        if !pathspec.is_empty() {
-            run_with_paths(repo, &["add", "-A"], &pathspec)?;
+        let gone = staged_deletions(repo)?;
+        let mut to_stage: Vec<String> = Vec::new();
+        for c in changes.iter().filter(|c| selected.contains(c.path.as_str())) {
+            if c.kind != ChangeKind::Deleted || !gone.contains(&c.path) {
+                to_stage.push(c.path.clone());
+            }
+            to_stage.extend(c.orig_path.iter().filter(|o| !gone.contains(*o)).cloned());
+        }
+        if !to_stage.is_empty() {
+            run_with_paths(repo, &["add", "-A"], &to_stage)?;
         }
         runner::run(repo, &["commit", "-q", "-m", message])?;
     } else {

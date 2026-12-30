@@ -4,6 +4,7 @@ import type { editor } from "monaco-editor";
 import { api, errText } from "../../api/git";
 import type { ConflictVersions } from "../../api/types";
 import { Icon } from "../../components/Icon";
+import { useLayer } from "../../components/useLayer";
 import { confirmDialog, useStore } from "../../store";
 import { languageForPath, monaco } from "../diff/monacoSetup";
 import { chosenText, Choice, parseDiff3, resultText, Segment, withFileEnds } from "./diff3";
@@ -57,6 +58,10 @@ export function MergeWindow() {
   useEffect(() => { setResolved(conflicts.map(() => false)); choices.current = conflicts.map(() => null); }, [conflicts]);
   const resolvedRef = useRef<boolean[]>([]);
   resolvedRef.current = resolved;
+
+  // no Escape: it would throw away what was merged so far
+  const layer = useRef<HTMLDivElement>(null);
+  useLayer(layer, { open: !!path && !!repo, modal: true });
 
   if (!path || !repo) return null;
   const labels = sideLabels(op);
@@ -172,7 +177,7 @@ export function MergeWindow() {
   );
 
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 920, background: "var(--overlay)", display: "grid", placeItems: "center" }}>
+    <div ref={layer} data-layer tabIndex={-1} style={{ position: "fixed", inset: 0, background: "var(--overlay)", display: "grid", placeItems: "center", outline: "none" }}>
       <div style={{ width: "calc(100vw - 40px)", height: "calc(100vh - 40px)", background: "var(--panel)", border: "1px solid var(--border-strong)", borderRadius: 10, display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 16px 48px var(--shadow)" }}>
         <div style={{ height: 40, display: "flex", alignItems: "center", gap: 8, padding: "0 12px", borderBottom: "1px solid var(--border)" }}>
           <b>Merge Revisions for {path}</b>

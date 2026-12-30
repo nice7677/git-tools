@@ -4,6 +4,7 @@ import type { editor } from "monaco-editor";
 import { api, errText } from "../../api/git";
 import type { DiffRequest, FileContent } from "../../api/types";
 import { Icon } from "../../components/Icon";
+import { frontModal } from "../../components/layers";
 import { useStore } from "../../store";
 import { languageForPath } from "./monacoSetup";
 import { useEditorTheme } from "../../theme/theme";
@@ -61,7 +62,7 @@ export function DiffView({ req }: { req: DiffRequest }) {
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === "F7") { e.preventDefault(); nav(e.shiftKey ? "previous" : "next"); }
+      if (e.key === "F7" && !frontModal()) { e.preventDefault(); nav(e.shiftKey ? "previous" : "next"); }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);

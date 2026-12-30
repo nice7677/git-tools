@@ -1,14 +1,12 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { useStore } from "../store";
+import { useLayer } from "./useLayer";
 
 export function Modal({ title, children, footer, onClose, width = 460 }: { title: string; children: ReactNode; footer: ReactNode; onClose: () => void; width?: number }) {
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
-    window.addEventListener("keydown", key, true);
-    return () => window.removeEventListener("keydown", key, true);
-  }, [onClose]);
+  const layer = useRef<HTMLDivElement>(null);
+  useLayer(layer, { modal: true, onEscape: onClose });
   return (
-    <div style={{ position: "fixed", inset: 0, background: "var(--overlay)", display: "grid", placeItems: "center", zIndex: 900 }}
+    <div ref={layer} data-layer tabIndex={-1} style={{ position: "fixed", inset: 0, background: "var(--overlay)", display: "grid", placeItems: "center", outline: "none" }}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div role="dialog" style={{ width, maxWidth: "calc(100vw - 40px)", maxHeight: "calc(100vh - 60px)", display: "flex", flexDirection: "column",
         background: "var(--panel)", border: "1px solid var(--border-strong)", borderRadius: 10, boxShadow: "0 16px 48px var(--shadow)" }}>

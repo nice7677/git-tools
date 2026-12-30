@@ -68,7 +68,9 @@ export function CommitPanel() {
 
   const doCommit = async (andPush: boolean) => {
     const paths = changes.filter((c) => checked.has(c.path)).map((c) => c.path);
-    if (!paths.length && !amend) { notify("warning", "No changes selected for commit"); return; }
+    // a merge that leaves our side as it is has no changes, but is still to be finished
+    const onlyFinish = op?.kind === "Merge" && !changes.length;
+    if (!paths.length && !amend && !onlyFinish) { notify("warning", "No changes selected for commit"); return; }
     if (!message.trim()) { notify("warning", "Specify commit message"); msgRef.current?.focus(); return; }
     const subject = message.trim().split("\n")[0];
     const done = `${paths.length} file${paths.length === 1 ? "" : "s"} committed: ${subject}`;

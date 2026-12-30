@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MenuItem, useStore } from "../store";
 import { Icon } from "./Icon";
+import { useLayer } from "./useLayer";
 
 function MenuList({ items, x, y, onClose }: { items: MenuItem[]; x: number; y: number; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -41,17 +42,17 @@ function MenuList({ items, x, y, onClose }: { items: MenuItem[]; x: number; y: n
 export function ContextMenu() {
   const menu = useStore((s) => s.menu);
   const hide = useStore((s) => s.hideMenu);
+  const layer = useRef<HTMLDivElement>(null);
+  useLayer(layer, { open: !!menu, modal: false, onEscape: hide });
   useEffect(() => {
     if (!menu) return;
     const close = () => hide();
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") hide(); };
     window.addEventListener("mousedown", close);
     window.addEventListener("blur", close);
-    window.addEventListener("keydown", key);
-    return () => { window.removeEventListener("mousedown", close); window.removeEventListener("blur", close); window.removeEventListener("keydown", key); };
+    return () => { window.removeEventListener("mousedown", close); window.removeEventListener("blur", close); };
   }, [menu, hide]);
   if (!menu) return null;
-  return <MenuList items={menu.items} x={menu.x} y={menu.y} onClose={hide} />;
+  return <div ref={layer} data-layer style={{ position: "fixed", left: 0, top: 0 }}><MenuList items={menu.items} x={menu.x} y={menu.y} onClose={hide} /></div>;
 }
 
 export { MenuList };

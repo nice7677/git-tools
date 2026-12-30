@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { BranchInfo } from "../../api/types";
 import { MenuList } from "../../components/ContextMenu";
 import { Icon } from "../../components/Icon";
+import { useLayer } from "../../components/useLayer";
 import { MenuItem, useStore } from "../../store";
 import { api } from "../../api/git";
 import type { TagInfo } from "../../api/types";
@@ -78,6 +79,7 @@ export function BranchesPopup() {
     window.addEventListener("mousedown", down);
     return () => window.removeEventListener("mousedown", down);
   }, [pos]);
+  useLayer(ref, { open: !!pos, modal: false, onEscape: close });
   if (!pos) return null;
 
   const { local, remote } = filterBranches(branches, q);
@@ -121,13 +123,12 @@ export function BranchesPopup() {
   const subBranch = sub ? flat.find((b) => b.name + (b.isRemote ? "@r" : "") === sub.name) : null;
 
   return (
-    <div ref={ref} onMouseDown={(e) => e.stopPropagation()} style={{
+    <div ref={ref} data-layer onMouseDown={(e) => e.stopPropagation()} style={{
       position: "fixed", left: adj?.x ?? pos.x, top: adj?.y ?? pos.y, width: 340, maxHeight: "70vh", display: "flex", flexDirection: "column",
-      background: "var(--panel)", border: "1px solid var(--border-strong)", borderRadius: 8, boxShadow: "0 8px 24px var(--shadow)", zIndex: 950, paddingBottom: 6,
+      background: "var(--panel)", border: "1px solid var(--border-strong)", borderRadius: 8, boxShadow: "0 8px 24px var(--shadow)", paddingBottom: 6,
     }}
       onKeyDown={(e) => {
-        if (e.key === "Escape") { e.stopPropagation(); close(); }
-        else if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(flat.length - 1, a + 1)); setSub(null); }
+        if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(flat.length - 1, a + 1)); setSub(null); }
         else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); setSub(null); }
         else if (e.key === "Enter" && flat[active]) { e.preventDefault(); const b = flat[active]; close(); if (!b.isCurrent) checkoutBranch(b); }
       }}>

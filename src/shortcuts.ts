@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { frontModal } from "./components/layers";
 import { updateProject } from "./features/branches/actions";
 import { isMac, useStore } from "./store";
 
@@ -7,7 +8,7 @@ export function useShortcuts() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const s = useStore.getState();
-      if (!s.repo || s.dialog || s.pushOpen) return;
+      if (!s.repo || frontModal()) return;
       const mod = isMac ? e.metaKey : e.ctrlKey;
       const toolMod = isMac ? e.metaKey : e.altKey; // Cmd+0 / Alt+0
       const k = e.key.toLowerCase();

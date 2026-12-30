@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Workbench } from "./components/Workbench";
 import { ToolStripe } from "./components/ToolStripe";
 import { ContextMenu } from "./components/ContextMenu";
+import { watchLayers } from "./components/layers";
 import { DialogHost } from "./components/Dialog";
 import { StatusBar, Toolbar } from "./components/Toolbar";
 import { BranchesPopup } from "./features/branches/BranchesPopup";
@@ -55,6 +56,7 @@ function useBackendEvents() {
 export default function App() {
   useBackendEvents();
   useShortcuts();
+  useEffect(() => watchLayers(), []);
   useEffect(() => {
     // windows opened for a repository carry it in the URL; the first window gets it from the command line
     const fromUrl = new URLSearchParams(window.location.search).get("repo");
