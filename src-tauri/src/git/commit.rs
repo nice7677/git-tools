@@ -1,3 +1,4 @@
+use super::ops::OpKind;
 use super::runner::{self, run_with_paths};
 use super::status::status;
 use super::types::{ChangeKind, FileChange};
@@ -10,9 +11,9 @@ pub fn has_head(repo: &Path) -> bool {
 }
 
 
-/// Files that the index has as deleted already: `git add` fails for them, as it finds them nowhere.
-fn staged_deletions(repo: &Path) -> GitResult<HashSet<String>> {
-    let raw = runner::run_bytes(repo, &["diff", "--cached", "--name-only", "--no-renames", "--diff-filter=D", "-z"])?;
+/// Files in which the index differs from HEAD; with `D` as `filter` only those it has as deleted.
+fn staged(repo: &Path, filter: &str) -> GitResult<HashSet<String>> {
+    let raw = runner::run_bytes(repo, &["diff", "--cached", "--name-only", "--no-renames", "--ignore-submodules=none", &format!("--diff-filter={filter}"), "-z"])?;
     Ok(raw.split(|&b| b == 0).filter(|p| !p.is_empty()).map(|p| String::from_utf8_lossy(p).into_owned()).collect())
 }
 
@@ -22,12 +23,18 @@ pub fn commit(repo: &Path, message: &str, paths: &[String], amend: bool) -> GitR
     if message.trim().is_empty() {
         return Err(GitError::Other("Commit message is empty".into()));
     }
-    let changes = status(repo)?;
-    // a merge that leaves our side as it is has no changes, but is still to be finished
-    let only_finish = changes.is_empty() && super::ops::is_merging(repo);
-    if paths.is_empty() && !amend && !only_finish {
-        return Err(GitError::Other("No files selected to commit".into()));
+    let index_commit = super::ops::needs_index_commit(repo);
+    if paths.is_empty() {
+        // an operation that leaves our side as it is has nothing to select, but is still to be finished
+        let finish = index_commit && super::ops::operation_state(repo)?.is_some_and(|s| s.kind != OpKind::Rebase);
+        if finish && !staged(repo, "")?.is_empty() {
+            return Err(GitError::Other("This commit would include changes that are not selected. Select them to commit.".into()));
+        }
+        if !finish && (index_commit || !amend) {
+            return Err(GitError::Other("No files selected to commit".into()));
+        }
     }
+    let changes = status(repo)?;
     let selected: HashSet<&str> = paths.iter().map(|s| s.as_str()).collect();
     let mut pathspec: Vec<String> = Vec::new();
     let mut to_add: Vec<String> = Vec::new();
@@ -44,9 +51,10 @@ pub fn commit(repo: &Path, message: &str, paths: &[String], amend: bool) -> GitR
         }
     }
 
-    if super::ops::needs_index_commit(repo) {
+    if index_commit {
         // partial commits are not allowed during a merge/cherry-pick/revert: stage the selection and commit the index
-        let gone = staged_deletions(repo)?;
+        // `git add` fails for what is deleted already, as it finds it nowhere
+        let gone = staged(repo, "D")?;
         let mut to_stage: Vec<String> = Vec::new();
         for c in changes.iter().filter(|c| selected.contains(c.path.as_str())) {
             if c.kind != ChangeKind::Deleted || !gone.contains(&c.path) {
@@ -57,7 +65,11 @@ pub fn commit(repo: &Path, message: &str, paths: &[String], amend: bool) -> GitR
         if !to_stage.is_empty() {
             run_with_paths(repo, &["add", "-A"], &to_stage)?;
         }
-        runner::run(repo, &["commit", "-q", "-m", message])?;
+        let mut args = vec!["commit", "-q", "-m", message];
+        if paths.is_empty() {
+            args.push("--allow-empty");
+        }
+        runner::run(repo, &args)?;
     } else {
         if !to_add.is_empty() {
             run_with_paths(repo, &["add"], &to_add)?;

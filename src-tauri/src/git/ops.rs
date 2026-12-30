@@ -70,10 +70,6 @@ pub fn operation_state(repo: &Path) -> GitResult<Option<OpState>> {
     Ok(None)
 }
 
-pub fn is_merging(repo: &Path) -> bool {
-    ref_exists(repo, "MERGE_HEAD")
-}
-
 /// True when the next commit must include the whole index (git forbids partial commits here).
 pub fn needs_index_commit(repo: &Path) -> bool {
     ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"].iter().any(|r| ref_exists(repo, r))

@@ -134,26 +134,99 @@ fn commit_a_merge_that_brought_a_deletion_and_a_rename() {
     assert_eq!(in_head(&r), ["f.txt", "새 이름.txt"]);
 }
 
-/// Our side deleted the file and stays as it is: a merge has no changes then, but is still to be finished.
-#[test]
-fn finish_a_merge_that_changes_nothing() {
-    let r = deleted_by_theirs(OpKind::Merge, &["f.txt"], false);
-    r.git(&["merge", "--abort"]);
-    r.git(&["checkout", "-q", "feat"]);
-    merge(&r, "main");
+/// Our side deleted the file and stays as it is: nothing is left to commit, but the operation is still to be finished.
+fn nothing_left(kind: OpKind) -> TestRepo {
+    let r = TestRepo::new();
+    r.write("keep.txt", "k\n");
+    r.write("f.txt", "one\n");
+    r.commit_all("base");
+    r.git(&["checkout", "-q", "-b", "feat"]);
+    r.write("f.txt", "two\n");
+    r.commit_all("change");
+    if kind != OpKind::Revert {
+        r.git(&["checkout", "-q", "main"]);
+    }
+    r.git(&["rm", "-q", "f.txt"]);
+    r.git(&["commit", "-q", "-m", "deletion"]);
+    match kind {
+        OpKind::Merge => merge(&r, "feat"),
+        OpKind::CherryPick => { cherry_pick(r.path(), "feat").unwrap(); }
+        OpKind::Revert => { revert(r.path(), "HEAD~1").unwrap(); }
+        OpKind::Rebase => {
+            r.git(&["checkout", "-q", "feat"]);
+            rebase(r.path(), "main").unwrap();
+        }
+    }
+    assert_eq!(conflicted(&r), ["f.txt"], "{kind:?}");
     accept_side(r.path(), &paths(&["f.txt"]), "ours").unwrap();
     assert_eq!(listed(&r), Vec::<String>::new());
-    commit(r.path(), "done", &[], false).unwrap();
-    assert_eq!(parents(&r), 2);
+    r
+}
+
+#[test]
+fn finish_an_operation_that_changes_nothing() {
+    let mut failed = Vec::new();
+    for kind in [OpKind::Merge, OpKind::CherryPick, OpKind::Revert] {
+        for others in [false, true] {
+            let r = nothing_left(kind);
+            if others {
+                r.write("새 파일.txt", "n\n");
+                r.write("keep.txt", "changed\n");
+            }
+            let before = listed(&r);
+            if let Err(e) = commit(r.path(), "done", &[], false) {
+                failed.push(format!("{kind:?}, other changes {others}: {e}"));
+                continue;
+            }
+            assert_eq!(operation_state(r.path()).unwrap(), None, "{kind:?}");
+            assert_eq!(parents(&r), if kind == OpKind::Merge { 2 } else { 1 });
+            assert_eq!(r.git(&["log", "-1", "--format=%s"]).trim(), "done");
+            // what was not selected is neither in the commit nor lost
+            assert_eq!(in_head(&r), ["keep.txt"]);
+            assert_eq!(r.git(&["show", "HEAD:keep.txt"]), "k\n");
+            assert_eq!(listed(&r), before);
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// A file added to the index is a change like any other: it is not committed without being asked.
+#[test]
+fn an_added_file_that_is_not_selected_is_not_committed() {
+    for amend in [false, true] {
+        let r = nothing_left(OpKind::Merge);
+        r.write("new.txt", "n\n");
+        r.git(&["add", "new.txt"]);
+        assert!(commit(r.path(), "done", &[], amend).is_err());
+        assert_eq!(operation_state(r.path()).unwrap().unwrap().kind, OpKind::Merge);
+        assert_eq!(in_head(&r), ["keep.txt"]);
+    }
+}
+
+/// "Continue" leaves out a commit that has become empty.
+#[test]
+fn a_rebase_is_not_finished_by_an_empty_commit() {
+    let r = nothing_left(OpKind::Rebase);
+    assert!(commit(r.path(), "done", &[], false).is_err());
+    continue_op(r.path(), OpKind::Rebase).unwrap();
     assert_eq!(operation_state(r.path()).unwrap(), None);
+    assert_eq!(r.git(&["rev-parse", "HEAD"]), r.git(&["rev-parse", "main"]));
 }
 
 #[test]
 fn a_merge_with_changes_still_needs_a_selection() {
     let r = deleted_by_theirs(OpKind::Merge, &["f.txt"], true);
     accept_side(r.path(), &paths(&["f.txt"]), "theirs").unwrap();
+    r.write("new.txt", "n\n");
     assert!(commit(r.path(), "done", &[], false).is_err());
     assert_eq!(parents(&r), 1);
+}
+
+#[test]
+fn a_merge_with_conflicts_is_not_finished() {
+    let r = deleted_by_theirs(OpKind::Merge, &["f.txt"], false);
+    assert!(commit(r.path(), "done", &[], false).is_err());
+    assert_eq!(conflicted(&r), ["f.txt"]);
 }
 
 /// The place of a deleted file is taken again by something that was not selected.
